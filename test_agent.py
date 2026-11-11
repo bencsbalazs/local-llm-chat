@@ -7,6 +7,7 @@ agent = create_agent(llm, tools=[])
 inputs = {"messages": [HumanMessage(content="hello")]}
 
 print("Invoking agent...")
-for event in agent.stream(inputs, stream_mode="updates"):
-    print("EVENT:", event)
+for mode, payload in agent.stream(inputs, stream_mode=["messages", "updates"]):
+    print(f"[{mode}]:", payload)
 print("Done!")
+

@@ -1,14 +1,16 @@
 import logging
 import json
 import uuid
+import datetime
 import urllib.request
 import urllib.parse
+import re
 from flask import Flask, request, render_template, jsonify, Response, stream_with_context
 import chromadb
 import ollama as ollama_client
 from langchain_ollama import ChatOllama
 from langchain.agents import create_agent
-from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, AIMessageChunk
 from langchain_core.tools import tool
 from ddgs import DDGS
 
@@ -79,14 +81,126 @@ def query_relevant_memories(query: str, n_results: int = 3) -> list[str]:
 # Tools with robust exception handling
 # ---------------------------------------------------------------------------
 @tool
-def duckduckgo_search_tool(query: str) -> str:
-    """A search engine. Useful for when you need to answer questions about current events."""
+def duckduckgo_news_search(query: str, timelimit: str = "w") -> str:
+    """Search for the latest, breaking, and actual news headlines and articles from news publishers.
+    Use this tool whenever the user asks for news, latest developments, breaking stories, current events,
+    or what is happening today or recently.
+    timelimit options:
+    - 'd': past day / 24 hours (use for today's news or breaking news)
+    - 'w': past week (recommended for recent news)
+    - 'm': past month
+    """
+    if not query or not query.strip():
+        return "Please provide a search term to find news."
     try:
+        clean_query = query.strip()
+        results = []
         with DDGS(timeout=10) as ddgs:
-            results = list(ddgs.text(query, max_results=5))
+            # 1. Search with requested timelimit
+            try:
+                results = list(ddgs.news(clean_query, timelimit=timelimit, max_results=5))
+            except Exception as e:
+                logging.info(f"News search with timelimit={timelimit} failed: {e}")
+                results = []
+
+            # 2. If no results and timelimit was strict ('d' or 'w'), widen the window
+            if not results and timelimit in ("d", "w"):
+                try:
+                    results = list(ddgs.news(clean_query, timelimit="m", max_results=5))
+                except Exception as e:
+                    logging.info(f"Fallback news search with timelimit=m failed: {e}")
+                    results = []
+
+            # 3. If still no results, try news without timelimit filter
+            if not results:
+                try:
+                    results = list(ddgs.news(clean_query, max_results=5))
+                except Exception as e:
+                    logging.info(f"Fallback news search without timelimit failed: {e}")
+                    results = []
+
+            if not results:
+                return f"No news articles found for query '{clean_query}'. Please try broader search keywords or general web search."
+
+            formatted = []
+            for r in results:
+                title = r.get("title", "Untitled")
+                url = r.get("url") or r.get("href", "")
+                source = r.get("source", "News Source")
+                date = r.get("date", "Recent")
+                body = r.get("body", "").strip() if r.get("body") else ""
+
+                header = f"[{title}]({url})" if url else title
+                item = f"{header}\nSource: {source} | Published: {date}"
+                if body:
+                    item += f"\nSummary: {body}"
+                formatted.append(item)
+
+            return "\n\n---\n\n".join(formatted)
+
+    except Exception as e:
+        logging.warning(f"Error during news search: {e}")
+        return f"Could not retrieve news for '{query}' ({str(e)}). Proceed using your existing knowledge or suggest trying another query."
+
+
+@tool
+def duckduckgo_search_tool(query: str, timelimit: str = None) -> str:
+    """A general web search engine. Useful for facts, websites, documentation, and reference information.
+    For recent or breaking news, duckduckgo_news_search should be preferred.
+    """
+    if not query or not query.strip():
+        return "Please provide a valid search query."
+    try:
+        clean_query = query.strip()
+        is_news_intent = any(k in clean_query.lower() for k in ["news", "latest", "breaking", "today", "yesterday"])
+        results = []
+        with DDGS(timeout=10) as ddgs:
+            # If the user/model queries news via general search, include news results
+            if is_news_intent:
+                try:
+                    news_results = list(ddgs.news(clean_query, timelimit=timelimit or "w", max_results=4))
+                    results.extend(news_results)
+                except Exception as e:
+                    logging.info(f"News query in web search tool encountered issue: {e}")
+
+            # Also perform text search
+            try:
+                search_kwargs = {"max_results": 5}
+                if timelimit:
+                    search_kwargs["timelimit"] = timelimit
+                text_results = list(ddgs.text(clean_query, **search_kwargs))
+                results.extend(text_results)
+            except Exception as e:
+                logging.info(f"Text search in web search tool encountered issue: {e}")
+
             if not results:
                 return f"No good DuckDuckGo search results found for query: '{query}'. Please answer using your existing knowledge or ask for clarification."
-            return "\n".join([f"[{r['title']}]({r['href']})\n{r['body']}" for r in results])
+
+            formatted = []
+            seen_urls = set()
+            for r in results:
+                url = r.get("url") or r.get("href", "")
+                if url and url in seen_urls:
+                    continue
+                if url:
+                    seen_urls.add(url)
+
+                title = r.get("title", "Untitled")
+                body = r.get("body", "").strip() if r.get("body") else ""
+                source = r.get("source", "")
+                date = r.get("date", "")
+
+                meta_parts = []
+                if source:
+                    meta_parts.append(f"Source: {source}")
+                if date:
+                    meta_parts.append(f"Date: {date}")
+                meta_str = f" ({' | '.join(meta_parts)})" if meta_parts else ""
+
+                formatted.append(f"[{title}]({url}){meta_str}\n{body}")
+
+            return "\n\n".join(formatted[:6])
+
     except Exception as e:
         logging.info(f"DuckDuckGo search encountered an issue: {e}")
         return f"DuckDuckGo search could not retrieve results ({str(e)}). Proceed using your existing knowledge."
@@ -105,7 +219,7 @@ def get_current_weather(location: str) -> str:
         return f"Error fetching weather for {location}: {str(e)}"
 
 
-tools = [duckduckgo_search_tool, get_current_weather]
+tools = [duckduckgo_news_search, duckduckgo_search_tool, get_current_weather]
 
 # ---------------------------------------------------------------------------
 # Dynamic Model Discovery & Agent Management
@@ -217,14 +331,18 @@ def handle_prompt():
 
         # Retrieve relevant memories and build the system prompt
         memories = query_relevant_memories(latest_user_msg) if latest_user_msg else []
+        now = datetime.datetime.now()
+        today_str = now.strftime("%A, %B %d, %Y")
         system_content = (
             "You are a very smart, helpful, and friendly AI assistant. "
-            "Answer the user's questions clearly and accurately. "
-            "You have access to tools: duckduckgo_search_tool (for web search, current news, or real-time info) "
-            "and get_current_weather (for weather conditions). "
-            "Use tools when current facts or external real-time data are needed. "
-            "When using tools, analyze the findings and return the actual facts to the user. "
-            "For general questions, coding, explanations, and casual conversation, answer directly."
+            f"Today's date is {today_str}. "
+            "Answer the user's questions clearly, accurately, and concisely. "
+            "You have access to the following real-time tools:\n"
+            "- duckduckgo_news_search: Search specifically for actual news articles, breaking stories, headlines, and recent events from news outlets. ALWAYS use this tool whenever the user asks for news, current events, recent developments, or what happened today/recently. Mention the publication date and source when presenting news.\n"
+            "- duckduckgo_search_tool: Search the web for general knowledge, websites, facts, and documentation.\n"
+            "- get_current_weather: Get real-time weather information for any location.\n"
+            "Use tools whenever current facts, actual news, or external real-time data are needed. "
+            "For general questions, coding, explanations, and casual conversation, answer directly without searching."
         )
         if memories:
             context_str = "\n---\n".join(memories)
@@ -250,34 +368,92 @@ def handle_prompt():
             try:
                 yield (json.dumps({"state": "thinking"}) + "\n").encode("utf-8")
                 
-                final_answer = ""
-                for event in agent.stream({"messages": lc_messages}, stream_mode="updates"):
-                    if "model" in event:
-                        msg = event["model"]["messages"][-1]
-                        if hasattr(msg, "tool_calls") and msg.tool_calls:
-                            for tc in msg.tool_calls:
-                                if tc["name"] == "duckduckgo_search_tool":
-                                    yield (json.dumps({"state": "search on the internet"}) + "\n").encode("utf-8")
-                                elif tc["name"] == "get_current_weather":
-                                    yield (json.dumps({"state": "checking weather"}) + "\n").encode("utf-8")
-                                else:
-                                    yield (json.dumps({"state": f"using {tc['name']}"}) + "\n").encode("utf-8")
-                        else:
-                            content = msg.content
-                            if isinstance(content, list):
-                                final_answer = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
-                            else:
-                                final_answer = str(content or "")
+                sentence_buffer = ""
+                full_reply_parts = []
+                has_started_responding = False
 
-                            yield (json.dumps({"state": "responding"}) + "\n").encode("utf-8")
-                            yield (json.dumps({
-                                "message": {"content": final_answer},
-                                "done": False
-                            }) + "\n").encode("utf-8")
-                            
-                    elif "tools" in event:
-                        yield (json.dumps({"state": "processing the findings"}) + "\n").encode("utf-8")
+                # Regex to find the end of a sentence during streaming:
+                # 1. Matches punctuation [.!?] followed by optional quotes/brackets and whitespace
+                # 2. Or a newline
+                sentence_end_pattern = re.compile(r"([.!?]+[\"\x27\)\]]*\s+|\n+)")
+                abbrev_pattern = re.compile(r"\b(mr|mrs|ms|dr|prof|e\.g|i\.e|vs|etc|pl|stb)\.\s+$", re.IGNORECASE)
 
+                for mode, payload in agent.stream({"messages": lc_messages}, stream_mode=["messages", "updates"]):
+                    if mode == "updates":
+                        if "model" in payload:
+                            messages = payload["model"].get("messages", [])
+                            if messages:
+                                msg = messages[-1]
+                                if hasattr(msg, "tool_calls") and msg.tool_calls:
+                                    for tc in msg.tool_calls:
+                                        tc_name = tc.get("name", "") if isinstance(tc, dict) else getattr(tc, "name", "")
+                                        if tc_name == "duckduckgo_news_search":
+                                            yield (json.dumps({"state": "searching the news"}) + "\n").encode("utf-8")
+                                        elif tc_name == "duckduckgo_search_tool":
+                                            yield (json.dumps({"state": "search on the internet"}) + "\n").encode("utf-8")
+                                        elif tc_name == "get_current_weather":
+                                            yield (json.dumps({"state": "checking weather"}) + "\n").encode("utf-8")
+                                        else:
+                                            yield (json.dumps({"state": f"using {tc_name}"}) + "\n").encode("utf-8")
+                        elif "tools" in payload:
+                            yield (json.dumps({"state": "processing the findings"}) + "\n").encode("utf-8")
+
+                    elif mode == "messages":
+                        chunk, meta = payload
+                        node = meta.get("langgraph_node")
+                        if node in ("model", "agent") and isinstance(chunk, AIMessageChunk):
+                            if getattr(chunk, "tool_call_chunks", None):
+                                continue
+
+                            chunk_content = chunk.content
+                            text = ""
+                            if isinstance(chunk_content, list):
+                                text = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in chunk_content)
+                            elif isinstance(chunk_content, str):
+                                text = chunk_content
+
+                            if text:
+                                if not has_started_responding:
+                                    yield (json.dumps({"state": "responding"}) + "\n").encode("utf-8")
+                                    has_started_responding = True
+
+                                full_reply_parts.append(text)
+                                sentence_buffer += text
+
+                                while True:
+                                    m = sentence_end_pattern.search(sentence_buffer)
+                                    if m:
+                                        sent = sentence_buffer[:m.end()]
+                                        if abbrev_pattern.search(sent) and "\n" not in sent and len(sentence_buffer) < 200:
+                                            break
+                                        yield (json.dumps({
+                                            "message": {"content": sent},
+                                            "done": False
+                                        }) + "\n").encode("utf-8")
+                                        sentence_buffer = sentence_buffer[len(sent):]
+                                    else:
+                                        if len(sentence_buffer) > 200:
+                                            sp = sentence_buffer.rfind(" ", 80, 200)
+                                            if sp != -1:
+                                                sent = sentence_buffer[:sp + 1]
+                                                yield (json.dumps({
+                                                    "message": {"content": sent},
+                                                    "done": False
+                                                }) + "\n").encode("utf-8")
+                                                sentence_buffer = sentence_buffer[len(sent):]
+                                                continue
+                                        break
+
+                if sentence_buffer:
+                    if not has_started_responding:
+                        yield (json.dumps({"state": "responding"}) + "\n").encode("utf-8")
+                        has_started_responding = True
+                    yield (json.dumps({
+                        "message": {"content": sentence_buffer},
+                        "done": False
+                    }) + "\n").encode("utf-8")
+
+                final_answer = "".join(full_reply_parts)
                 if latest_user_msg and final_answer:
                     save_memory(latest_user_msg, final_answer)
 
@@ -293,7 +469,9 @@ def handle_prompt():
                     "done": True
                 }) + "\n").encode("utf-8")
 
-        return Response(stream_with_context(generate()), content_type="application/x-ndjson")
+        response = Response(stream_with_context(generate()), content_type="application/x-ndjson")
+        response.headers["X-Accel-Buffering"] = "no"
+        return response
 
     except Exception as e:
         logging.error(f"Error initiating LLM connection: {str(e)}")
