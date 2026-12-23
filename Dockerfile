@@ -18,8 +18,9 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Give ownership to the non-root user
-RUN chown -R appuser:appuser /app
+# Create ChromaDB mount point and give ownership to the non-root user
+# so Docker initializes named volumes with appuser ownership
+RUN mkdir -p /app/chroma_memory && chown -R appuser:appuser /app
 
 USER appuser
 

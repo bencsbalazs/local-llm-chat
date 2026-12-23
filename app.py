@@ -1,3 +1,4 @@
+import os
 import logging
 import json
 import uuid
@@ -23,6 +24,7 @@ app = Flask(__name__)
 # ---------------------------------------------------------------------------
 CHROMA_PATH = "./chroma_memory"
 EMBED_MODEL = "nomic-embed-text"
+OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 
 chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
 memory_collection = chroma_client.get_or_create_collection(
@@ -275,7 +277,7 @@ def get_agent(model_name: str):
         model_name = default_m
 
     if model_name not in _agents_cache:
-        model_llm = ChatOllama(model=model_name, base_url="http://localhost:11434")
+        model_llm = ChatOllama(model=model_name, base_url=OLLAMA_HOST)
         _agents_cache[model_name] = create_agent(model_llm, tools=tools)
 
     return _agents_cache[model_name]
@@ -491,5 +493,5 @@ def add_header(response):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(host="0.0.0.0", debug=True, port=5000)
 
