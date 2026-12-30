@@ -9,17 +9,14 @@ services:
       target: prod          # uses the "prod" stage
     image: local-llm:prod
     container_name: local-llm-prod
-    ports:
-      - "5000:5000"
+    network_mode: host
     environment:
       FLASK_ENV: production
       FLASK_DEBUG: "0"
-      OLLAMA_HOST: http://host.docker.internal:11434
+      OLLAMA_HOST: http://127.0.0.1:11434
     volumes:
       # Only persist ChromaDB – source is baked into the image
       - chroma_prod:/app/chroma_memory
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/"]
