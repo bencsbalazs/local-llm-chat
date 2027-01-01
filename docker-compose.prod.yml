@@ -13,8 +13,14 @@ services:
     environment:
       FLASK_ENV: production
       FLASK_DEBUG: "0"
+      TZ: Europe/Budapest
       OLLAMA_HOST: http://127.0.0.1:11434
+      MUSIC_DIR: /app/music
     volumes:
+      # Sync container timezone with host
+      - /etc/localtime:/etc/localtime:ro
+      # Music folder for continuous playback (override with HOST_MUSIC_DIR=/path/to/music)
+      - ${HOST_MUSIC_DIR:-./music}:/app/music:ro
       # Only persist ChromaDB – source is baked into the image
       - chroma_prod:/app/chroma_memory
     restart: unless-stopped

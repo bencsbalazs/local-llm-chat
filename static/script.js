@@ -1,5 +1,5 @@
 // ==========================================================================
-// Local Gemini — Client Script
+// Local LLM — Client Script
 // ==========================================================================
 
 function escapeHtml(text) {
@@ -118,12 +118,22 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ========================================================================
-  // Internationalization (Dropdown Language Switcher)
+  // Internationalization (Dropdown Language Switcher: EN default, DE, HU)
   // ========================================================================
-  const SUPPORTED_LANGS = ["en", "hu", "et"];
+  const SUPPORTED_LANGS = ["en", "de", "hu"];
   let currentLang = localStorage.getItem("llm-lang") || "en";
-  if (!SUPPORTED_LANGS.includes(currentLang)) currentLang = "en";
+  if (!SUPPORTED_LANGS.includes(currentLang)) {
+    currentLang = "en";
+    try {
+      localStorage.setItem("llm-lang", "en");
+    } catch { }
+  }
   let currentTranslations = {};
+
+  function getActiveLanguage() {
+    const val = langSelect?.value || currentLang || "en";
+    return SUPPORTED_LANGS.includes(val) ? val : "en";
+  }
 
   function t(key, fallback = "") {
     return currentTranslations[key] || fallback;
@@ -167,7 +177,7 @@ document.addEventListener("DOMContentLoaded", () => {
     currentLang = lang;
     try {
       localStorage.setItem("llm-lang", lang);
-    } catch {}
+    } catch { }
     document.documentElement.lang = lang;
 
     if (langSelect && langSelect.value !== lang) {
@@ -257,7 +267,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (modelName) {
       try {
         localStorage.setItem("llm-model-name", modelName);
-      } catch {}
+      } catch { }
     }
 
     [modelSelect, modalModelSelect].forEach((selectEl) => {
@@ -341,7 +351,7 @@ document.addEventListener("DOMContentLoaded", () => {
     toggleSidebarBtn.setAttribute("aria-expanded", String(!collapsed));
     try {
       localStorage.setItem("llm-sidebar-collapsed", collapsed ? "1" : "0");
-    } catch {}
+    } catch { }
   }
 
   function setMobileSidebarOpen(open) {
@@ -406,7 +416,7 @@ document.addEventListener("DOMContentLoaded", () => {
       apiUrl = apiUrlInput.value.trim() || "/prompt";
       try {
         localStorage.setItem("llm-api-url", apiUrl);
-      } catch {}
+      } catch { }
       if (modalModelSelect && modalModelSelect.value) {
         syncModelSelection(modalModelSelect.value);
       }
@@ -474,7 +484,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function saveHistory() {
     try {
       localStorage.setItem("llm-chat-history", JSON.stringify(chatHistory));
-    } catch {}
+    } catch { }
     renderHistoryList();
   }
 
@@ -679,7 +689,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <div class="assistant-avatar">${SPARKLE_SVG}</div>
       <div class="assistant-body">
         <div class="assistant-meta">
-          <span>${escapeHtml(t("app_title", "Local Gemini"))}</span>
+          <span>${escapeHtml(t("app_title", "Local LLM"))}</span>
           ${usedModel ? `<span class="assistant-model-tag">${escapeHtml(usedModel)}</span>` : ""}
         </div>
         <div class="assistant-prose"></div>
@@ -701,7 +711,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <div class="assistant-avatar thinking" id="${id}_avatar">${SPARKLE_SVG}</div>
       <div class="assistant-body" id="${id}_body">
         <div class="assistant-meta">
-          <span>${escapeHtml(t("app_title", "Local Gemini"))}</span>
+          <span>${escapeHtml(t("app_title", "Local LLM"))}</span>
           ${usedModel ? `<span class="assistant-model-tag">${escapeHtml(usedModel)}</span>` : ""}
         </div>
         <ul class="states-list" id="${id}_states"></ul>
@@ -777,7 +787,11 @@ document.addEventListener("DOMContentLoaded", () => {
     fetch(apiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: conversationHistory, model: activeModel }),
+      body: JSON.stringify({
+        messages: conversationHistory,
+        model: activeModel,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
       signal: currentController.signal,
     })
       .then(async (response) => {
@@ -786,7 +800,7 @@ document.addEventListener("DOMContentLoaded", () => {
           try {
             const errJson = await response.json();
             if (errJson.error) errDetail = errJson.error;
-          } catch {}
+          } catch { }
           throw new Error(errDetail);
         }
 
@@ -900,9 +914,805 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ========================================================================
+  // Radio & Continuous Music Player + Half-Hourly Budapest News Broadcast
+  // ========================================================================
+  const radioPanel = document.getElementById("radioPanel");
+  const toggleRadioSidebarBtn = document.getElementById("toggleRadioSidebarBtn");
+  const toggleRadioTopBtn = document.getElementById("toggleRadioTopBtn");
+  const closeRadioPanelBtn = document.getElementById("closeRadioPanelBtn");
+  const radioSidebarDot = document.getElementById("radioSidebarDot");
+  const radioTopDot = document.getElementById("radioTopDot");
+
+  const radioMiniBar = document.getElementById("radioMiniBar");
+  const radioMiniOpenBtn = document.getElementById("radioMiniOpenBtn");
+  const radioMiniEq = document.getElementById("radioMiniEq");
+  const radioMiniTitle = document.getElementById("radioMiniTitle");
+  const radioMiniSub = document.getElementById("radioMiniSub");
+  const miniPrevBtn = document.getElementById("miniPrevBtn");
+  const miniPlayPauseBtn = document.getElementById("miniPlayPauseBtn");
+  const miniNextBtn = document.getElementById("miniNextBtn");
+
+  const radioAlbumBadge = document.getElementById("radioAlbumBadge");
+  const radioTrackTitle = document.getElementById("radioTrackTitle");
+  const radioTrackSub = document.getElementById("radioTrackSub");
+  const radioCurrentTime = document.getElementById("radioCurrentTime");
+  const radioDuration = document.getElementById("radioDuration");
+  const radioSeekSlider = document.getElementById("radioSeekSlider");
+  const radioShuffleBtn = document.getElementById("radioShuffleBtn");
+  const radioPrevBtn = document.getElementById("radioPrevBtn");
+  const radioPlayPauseBtn = document.getElementById("radioPlayPauseBtn");
+  const radioNextBtn = document.getElementById("radioNextBtn");
+  const radioVolumeSlider = document.getElementById("radioVolumeSlider");
+
+  const radioNewsStatusPill = document.getElementById("radioNewsStatusPill");
+  const radioAutoNewsToggle = document.getElementById("radioAutoNewsToggle");
+  const radioLocationInput = document.getElementById("radioLocationInput");
+  const radioIntervalInput = document.getElementById("radioIntervalInput");
+  const playNewsNowBtn = document.getElementById("playNewsNowBtn");
+  const resumeMusicBtn = document.getElementById("resumeMusicBtn");
+  const radioBulletinBox = document.getElementById("radioBulletinBox");
+  const radioBulletinMeta = document.getElementById("radioBulletinMeta");
+  const radioBulletinScript = document.getElementById("radioBulletinScript");
+  const radioBulletinSourcesWrap = document.getElementById("radioBulletinSourcesWrap");
+  const radioBulletinSources = document.getElementById("radioBulletinSources");
+
+  const radioTrackCount = document.getElementById("radioTrackCount");
+  const radioMusicDirPath = document.getElementById("radioMusicDirPath");
+  const radioPlaylist = document.getElementById("radioPlaylist");
+  const radioEmptyFolder = document.getElementById("radioEmptyFolder");
+  const refreshMusicBtn = document.getElementById("refreshMusicBtn");
+  const localFolderInput = document.getElementById("localFolderInput");
+
+  const musicAudio = document.getElementById("musicAudio");
+  const newsAudio = document.getElementById("newsAudio");
+
+  let tracks = [];
+  let currentTrackIndex = -1;
+  let localObjectUrls = [];
+  let isShuffle = localStorage.getItem("radio-shuffle") === "1";
+  let isSeeking = false;
+  let isFetchingNews = false;
+  let isSpeakingNews = false;
+  let shouldResumeMusicAfterNews = false;
+  let nextNewsAt = null;
+  let newsTickTimer = null;
+  let currentNewsAudioUrl = null;
+  let speechFallbackTimer = null;
+
+  function syncSliderVisual(slider, valueText) {
+    if (!slider) return;
+    slider.style.setProperty("--attr-min", slider.min || 0);
+    slider.style.setProperty("--attr-max", slider.max || 100);
+    slider.style.setProperty("--control-value", slider.value || 0);
+    if (valueText != null) {
+      slider.setAttribute("aria-valuetext", valueText);
+    }
+  }
+
+  function formatSeconds(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return "0:00";
+    const total = Math.floor(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function setRadioPanelOpen(open) {
+    if (!radioPanel) return;
+    radioPanel.hidden = !open;
+    [toggleRadioSidebarBtn, toggleRadioTopBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle("active", open);
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    if (open && isMobileView()) {
+      setMobileSidebarOpen(false);
+    }
+  }
+
+  function playNewsChime() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.14);
+        gain.gain.setValueAtTime(0.001, now + i * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.14 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 0.3);
+      });
+      setTimeout(() => ctx.close().catch(() => { }), 900);
+    } catch { }
+  }
+
+  function getNewsIntervalMs() {
+    const raw = Number.parseInt(radioIntervalInput?.value || "30", 10);
+    const mins = Number.isFinite(raw) && raw >= 1 ? Math.min(raw, 180) : 30;
+    return mins * 60 * 1000;
+  }
+
+  function getNewsLocation() {
+    return (radioLocationInput?.value || "Budapest").trim() || "Budapest";
+  }
+
+  function scheduleNextNews() {
+    if (radioAutoNewsToggle && radioAutoNewsToggle.checked) {
+      nextNewsAt = Date.now() + getNewsIntervalMs();
+    } else {
+      nextNewsAt = null;
+    }
+    updateRadioStatusUI();
+  }
+
+  function updateRadioStatusUI() {
+    const musicPlaying = Boolean(musicAudio && !musicAudio.paused && !musicAudio.ended);
+    const active = musicPlaying || isFetchingNews || isSpeakingNews;
+
+    // Live indicator dots
+    [radioSidebarDot, radioTopDot].forEach((dot) => {
+      if (!dot) return;
+      dot.hidden = !active;
+      dot.classList.toggle("on-air", isSpeakingNews || isFetchingNews);
+    });
+
+    // Mini player visibility & content
+    if (radioMiniBar) {
+      radioMiniBar.hidden = !active && currentTrackIndex === -1;
+    }
+    if (radioMiniEq) {
+      radioMiniEq.classList.toggle("playing", musicPlaying || isSpeakingNews);
+      radioMiniEq.classList.toggle("on-air", isSpeakingNews || isFetchingNews);
+    }
+    if (radioAlbumBadge) {
+      radioAlbumBadge.classList.toggle("spinning", musicPlaying);
+    }
+
+    // Play/Pause button icons
+    const iconHtml = musicPlaying
+      ? '<i class="bi bi-pause-fill" aria-hidden="true"></i>'
+      : '<i class="bi bi-play-fill" aria-hidden="true"></i>';
+    const playLabel = musicPlaying ? t("radio_pause", "Pause") : t("radio_play", "Play");
+    [radioPlayPauseBtn, miniPlayPauseBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.innerHTML = iconHtml;
+      btn.title = playLabel;
+      btn.setAttribute("aria-label", playLabel);
+    });
+
+    // Status pill & mini-bar subtitle
+    let statusText = t("radio_status_idle", "Standby");
+    let statusClass = "";
+
+    if (isSpeakingNews) {
+      statusText = t("radio_status_on_air", "ON AIR — News Bulletin");
+      statusClass = "on-air";
+    } else if (isFetchingNews) {
+      statusText = t("radio_status_fetching", "Searching latest news...");
+      statusClass = "on-air";
+    } else if (radioAutoNewsToggle?.checked && nextNewsAt) {
+      const remainingSec = Math.max(0, Math.ceil((nextNewsAt - Date.now()) / 1000));
+      const m = Math.floor(remainingSec / 60);
+      const s = remainingSec % 60;
+      statusText = `${t("radio_next_in", "Next news in")} ${m}:${String(s).padStart(2, "0")}`;
+      statusClass = "counting";
+    }
+
+    if (radioNewsStatusPill) {
+      radioNewsStatusPill.textContent = statusText;
+      radioNewsStatusPill.className = `news-status-pill ${statusClass}`.trim();
+    }
+
+    if (radioMiniTitle) {
+      if (isSpeakingNews || isFetchingNews) {
+        radioMiniTitle.textContent = `${getNewsLocation()} — ${t("radio_news_title", "Half-Hourly News")}`;
+      } else if (currentTrackIndex >= 0 && tracks[currentTrackIndex]) {
+        radioMiniTitle.textContent = tracks[currentTrackIndex].name;
+      } else {
+        radioMiniTitle.textContent = t("radio_no_track", "No track selected");
+      }
+    }
+
+    if (radioMiniSub) {
+      radioMiniSub.textContent = statusText;
+    }
+
+    if (resumeMusicBtn) {
+      resumeMusicBtn.hidden = !isSpeakingNews;
+    }
+    if (playNewsNowBtn) {
+      playNewsNowBtn.disabled = isFetchingNews;
+    }
+  }
+
+  function renderPlaylist() {
+    if (!radioPlaylist) return;
+    radioPlaylist.innerHTML = "";
+    if (radioTrackCount) radioTrackCount.textContent = String(tracks.length);
+    if (radioEmptyFolder) radioEmptyFolder.hidden = tracks.length > 0;
+
+    tracks.forEach((track, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "playlist-item";
+      btn.setAttribute("role", "listitem");
+      if (idx === currentTrackIndex) btn.classList.add("active");
+
+      const iconClass =
+        idx === currentTrackIndex && musicAudio && !musicAudio.paused
+          ? "bi-volume-up-fill"
+          : "bi-music-note";
+
+      btn.innerHTML = `
+        <i class="bi ${iconClass}" aria-hidden="true"></i>
+        <span class="playlist-item-name">${escapeHtml(track.name)}</span>
+      `;
+      btn.title = track.folder ? `${track.folder}/${track.filename}` : track.filename;
+      btn.addEventListener("click", () => playTrackAt(idx, true));
+      radioPlaylist.appendChild(btn);
+    });
+  }
+
+  function playTrackAt(index, autoplay = true) {
+    if (!tracks.length || !musicAudio) return;
+    const safeIdx = ((index % tracks.length) + tracks.length) % tracks.length;
+    currentTrackIndex = safeIdx;
+    const track = tracks[safeIdx];
+
+    musicAudio.src = track.url;
+    if (radioTrackTitle) radioTrackTitle.textContent = track.name;
+    if (radioTrackSub) {
+      radioTrackSub.textContent = track.folder || track.filename;
+    }
+    if (radioSeekSlider) {
+      radioSeekSlider.value = "0";
+      syncSliderVisual(radioSeekSlider, "0:00");
+    }
+    if (radioCurrentTime) radioCurrentTime.textContent = "0:00";
+    if (radioDuration) radioDuration.textContent = "0:00";
+
+    if (autoplay) {
+      if (isSpeakingNews) {
+        stopNewsBroadcast(false);
+      }
+      musicAudio.play().catch((err) => console.warn("Audio playback blocked:", err));
+      if (radioAutoNewsToggle?.checked && !nextNewsAt) {
+        scheduleNextNews();
+      }
+    }
+
+    renderPlaylist();
+    updateRadioStatusUI();
+  }
+
+  function playNextTrack() {
+    if (!tracks.length) return;
+    if (isShuffle && tracks.length > 1) {
+      let nextIdx = currentTrackIndex;
+      while (nextIdx === currentTrackIndex) {
+        nextIdx = Math.floor(Math.random() * tracks.length);
+      }
+      playTrackAt(nextIdx, true);
+    } else {
+      playTrackAt(currentTrackIndex + 1, true);
+    }
+  }
+
+  function playPrevTrack() {
+    if (!tracks.length) return;
+    if (musicAudio && musicAudio.currentTime > 3) {
+      musicAudio.currentTime = 0;
+      return;
+    }
+    playTrackAt(currentTrackIndex - 1, true);
+  }
+
+  function toggleMusicPlayPause() {
+    if (!musicAudio) return;
+    if (isSpeakingNews) {
+      stopNewsBroadcast(true);
+      return;
+    }
+    if (!tracks.length) {
+      setRadioPanelOpen(true);
+      return;
+    }
+    if (currentTrackIndex === -1) {
+      playTrackAt(0, true);
+      return;
+    }
+    if (musicAudio.paused) {
+      musicAudio.play().catch((err) => console.warn("Audio playback blocked:", err));
+      if (radioAutoNewsToggle?.checked && !nextNewsAt) {
+        scheduleNextNews();
+      }
+    } else {
+      musicAudio.pause();
+    }
+    renderPlaylist();
+    updateRadioStatusUI();
+  }
+
+  function loadMusicFolder(isManual = false) {
+    if (isManual && refreshMusicBtn) {
+      refreshMusicBtn.classList.add("spinning");
+    }
+    return fetch("/api/music/list", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
+        revokeLocalObjectUrls();
+        tracks = Array.isArray(data.tracks) ? data.tracks : [];
+        if (radioMusicDirPath && data.music_dir) {
+          radioMusicDirPath.textContent = data.music_dir;
+          radioMusicDirPath.title = data.music_dir;
+        }
+        if (currentTrackIndex >= tracks.length) {
+          currentTrackIndex = tracks.length ? 0 : -1;
+        }
+        renderPlaylist();
+        updateRadioStatusUI();
+      })
+      .catch((err) => {
+        console.error("Error loading music folder:", err);
+      })
+      .finally(() => {
+        if (refreshMusicBtn) refreshMusicBtn.classList.remove("spinning");
+      });
+  }
+
+  function revokeLocalObjectUrls() {
+    localObjectUrls.forEach((u) => URL.revokeObjectURL(u));
+    localObjectUrls = [];
+  }
+
+  function handleLocalFolderSelection(fileList) {
+    const audioFiles = Array.from(fileList || []).filter((f) => {
+      if (f.type && f.type.startsWith("audio/")) return true;
+      return /\.(mp3|wav|ogg|flac|m4a|aac|opus|webm)$/i.test(f.name);
+    });
+    if (!audioFiles.length) return;
+
+    audioFiles.sort((a, b) =>
+      (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name)
+    );
+
+    revokeLocalObjectUrls();
+    tracks = audioFiles.map((file) => {
+      const objUrl = URL.createObjectURL(file);
+      localObjectUrls.push(objUrl);
+      const rel = file.webkitRelativePath || file.name;
+      const parts = rel.split("/");
+      const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+      const stem = file.name.replace(/\.[^.]+$/, "");
+      return {
+        id: rel,
+        name: stem,
+        filename: file.name,
+        folder,
+        url: objUrl,
+        size: file.size,
+      };
+    });
+
+    if (radioMusicDirPath) {
+      const rootFolder = tracks[0].folder ? tracks[0].folder.split("/")[0] : "Local folder";
+      radioMusicDirPath.textContent = `${rootFolder} (${tracks.length})`;
+    }
+    currentTrackIndex = -1;
+    playTrackAt(0, true);
+  }
+
+  // ---- News Speech Engine (Server Neural TTS -> Web Speech API fallback) ----
+  function stopNewsBroadcast(resumeMusic = true) {
+    if (speechFallbackTimer) {
+      clearTimeout(speechFallbackTimer);
+      speechFallbackTimer = null;
+    }
+    if (newsAudio) {
+      newsAudio.pause();
+      newsAudio.removeAttribute("src");
+      newsAudio.load();
+    }
+    if (currentNewsAudioUrl) {
+      URL.revokeObjectURL(currentNewsAudioUrl);
+      currentNewsAudioUrl = null;
+    }
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch { }
+    }
+
+    isSpeakingNews = false;
+    isFetchingNews = false;
+
+    const resume = resumeMusic && shouldResumeMusicAfterNews;
+    shouldResumeMusicAfterNews = false;
+
+    if (radioAutoNewsToggle?.checked) {
+      scheduleNextNews();
+    }
+
+    if (resume && musicAudio && tracks.length > 0 && currentTrackIndex >= 0) {
+      musicAudio.play().catch((err) => console.warn("Could not resume music:", err));
+    }
+
+    renderPlaylist();
+    updateRadioStatusUI();
+  }
+
+  function speakWithBrowserTTS(text, lang) {
+    return new Promise((resolve) => {
+      if (!("speechSynthesis" in window)) {
+        speechFallbackTimer = setTimeout(resolve, 8000);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const voices = window.speechSynthesis.getVoices() || [];
+        const langPrefix = lang === "hu" ? "hu" : lang === "de" ? "de" : "en";
+        const bcp47 = lang === "hu" ? "hu-HU" : lang === "de" ? "de-DE" : "en-US";
+        const matchedVoice =
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(langPrefix)) ||
+          voices.find((v) => v.default) ||
+          null;
+
+        // Chunk into sentences so Chromium does not stall on long utterances
+        const sentences = text
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        if (!sentences.length) {
+          resolve();
+          return;
+        }
+
+        let idx = 0;
+        let finished = false;
+        const done = () => {
+          if (finished) return;
+          finished = true;
+          resolve();
+        };
+
+        const speakNext = () => {
+          if (!isSpeakingNews || idx >= sentences.length) {
+            done();
+            return;
+          }
+          const utter = new SpeechSynthesisUtterance(sentences[idx++]);
+          utter.lang = bcp47;
+          if (matchedVoice) utter.voice = matchedVoice;
+          utter.volume = musicAudio ? musicAudio.volume : 0.8;
+          utter.onend = speakNext;
+          utter.onerror = done;
+          window.speechSynthesis.speak(utter);
+        };
+
+        // Safety timer in case Linux browser has no speech-dispatcher voices and never fires onend
+        speechFallbackTimer = setTimeout(() => {
+          if (!window.speechSynthesis.speaking) done();
+        }, 4000);
+
+        speakNext();
+      } catch {
+        speechFallbackTimer = setTimeout(resolve, 6000);
+      }
+    });
+  }
+
+  async function speakNewsScript(text, lang) {
+    // 1. Try server-side neural TTS (/api/radio/tts) first
+    try {
+      const ttsRes = await fetch("/api/radio/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, language: lang }),
+      });
+      if (ttsRes.ok) {
+        const blob = await ttsRes.blob();
+        if (blob.size > 0 && newsAudio && isSpeakingNews) {
+          if (currentNewsAudioUrl) URL.revokeObjectURL(currentNewsAudioUrl);
+          currentNewsAudioUrl = URL.createObjectURL(blob);
+          newsAudio.src = currentNewsAudioUrl;
+          newsAudio.volume = musicAudio ? musicAudio.volume : 0.8;
+          await new Promise((resolve) => {
+            const onDone = () => {
+              newsAudio.removeEventListener("ended", onDone);
+              newsAudio.removeEventListener("error", onDone);
+              resolve();
+            };
+            newsAudio.addEventListener("ended", onDone);
+            newsAudio.addEventListener("error", onDone);
+            newsAudio.play().catch(onDone);
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Server TTS unavailable, falling back to browser SpeechSynthesis:", err);
+    }
+
+    // 2. Fallback to browser Web Speech API
+    if (isSpeakingNews) {
+      await speakWithBrowserTTS(text, lang);
+    }
+  }
+
+  function renderNewsBulletin(data) {
+    if (!radioBulletinBox) return;
+    radioBulletinBox.hidden = false;
+    const timeLabel = data.generated_at ? data.generated_at.slice(11, 16) : "";
+    if (radioBulletinMeta) {
+      radioBulletinMeta.textContent = `${data.location || getNewsLocation()}${timeLabel ? " · " + timeLabel : ""}`;
+    }
+    if (radioBulletinScript) {
+      radioBulletinScript.textContent = data.script || "";
+    }
+    if (radioBulletinSources && radioBulletinSourcesWrap) {
+      radioBulletinSources.innerHTML = "";
+      const srcs = Array.isArray(data.sources) ? data.sources : [];
+      radioBulletinSourcesWrap.hidden = srcs.length === 0;
+      srcs.forEach((s) => {
+        const li = document.createElement("li");
+        if (s.url) {
+          const a = document.createElement("a");
+          a.href = s.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = s.title || s.source || s.url;
+          li.appendChild(a);
+        } else {
+          li.textContent = s.title || s.source || "";
+        }
+        radioBulletinSources.appendChild(li);
+      });
+    }
+  }
+
+  async function triggerBudapestNewsBulletin() {
+    if (isFetchingNews || isSpeakingNews) return;
+
+    const activeLang = getActiveLanguage();
+    shouldResumeMusicAfterNews = Boolean(musicAudio && !musicAudio.paused && !musicAudio.ended);
+    isFetchingNews = true;
+    updateRadioStatusUI();
+
+    try {
+      const res = await fetch("/api/radio/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          location: getNewsLocation(),
+          model: modelName,
+          language: activeLang,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      // Stop/pause the music before telling the news
+      if (musicAudio && !musicAudio.paused) {
+        musicAudio.pause();
+      }
+
+      isFetchingNews = false;
+      isSpeakingNews = true;
+      renderNewsBulletin(data);
+      renderPlaylist();
+      updateRadioStatusUI();
+
+      playNewsChime();
+      await new Promise((r) => setTimeout(r, 450));
+
+      if (isSpeakingNews && data.script) {
+        await speakNewsScript(data.script, data.language || activeLang);
+      }
+    } catch (err) {
+      console.error("Failed to run Budapest news bulletin:", err);
+    } finally {
+      if (isSpeakingNews || isFetchingNews) {
+        stopNewsBroadcast(true);
+      }
+    }
+  }
+
+  function initRadioPlayer() {
+    if (!musicAudio) return;
+
+    // Restore persisted radio settings
+    const savedVolume = localStorage.getItem("radio-volume");
+    const initialVol = savedVolume != null ? Number(savedVolume) : 80;
+    if (radioVolumeSlider) {
+      radioVolumeSlider.value = String(Math.max(0, Math.min(100, initialVol)));
+      syncSliderVisual(radioVolumeSlider, `${radioVolumeSlider.value}%`);
+    }
+    musicAudio.volume = Math.max(0, Math.min(1, initialVol / 100));
+
+    const savedLoc = localStorage.getItem("radio-location");
+    if (radioLocationInput && savedLoc) radioLocationInput.value = savedLoc;
+
+    const savedInterval = localStorage.getItem("radio-interval");
+    if (radioIntervalInput && savedInterval) radioIntervalInput.value = savedInterval;
+
+    const savedAuto = localStorage.getItem("radio-auto-news");
+    if (radioAutoNewsToggle && savedAuto != null) {
+      radioAutoNewsToggle.checked = savedAuto === "1";
+    }
+
+    if (radioShuffleBtn) {
+      radioShuffleBtn.setAttribute("aria-pressed", String(isShuffle));
+    }
+
+    // Panel open/close toggles
+    toggleRadioSidebarBtn?.addEventListener("click", () => setRadioPanelOpen(radioPanel.hidden));
+    toggleRadioTopBtn?.addEventListener("click", () => setRadioPanelOpen(radioPanel.hidden));
+    closeRadioPanelBtn?.addEventListener("click", () => setRadioPanelOpen(false));
+    radioMiniOpenBtn?.addEventListener("click", () => setRadioPanelOpen(true));
+
+    // Transport buttons
+    radioPlayPauseBtn?.addEventListener("click", toggleMusicPlayPause);
+    miniPlayPauseBtn?.addEventListener("click", toggleMusicPlayPause);
+    radioNextBtn?.addEventListener("click", playNextTrack);
+    miniNextBtn?.addEventListener("click", playNextTrack);
+    radioPrevBtn?.addEventListener("click", playPrevTrack);
+    miniPrevBtn?.addEventListener("click", playPrevTrack);
+
+    radioShuffleBtn?.addEventListener("click", () => {
+      isShuffle = !isShuffle;
+      radioShuffleBtn.setAttribute("aria-pressed", String(isShuffle));
+      try {
+        localStorage.setItem("radio-shuffle", isShuffle ? "1" : "0");
+      } catch { }
+    });
+
+    // Seek slider
+    if (radioSeekSlider) {
+      syncSliderVisual(radioSeekSlider, "0:00");
+      radioSeekSlider.addEventListener("input", () => {
+        isSeeking = true;
+        const pct = Number(radioSeekSlider.value) / 100;
+        const targetTime = Number.isFinite(musicAudio.duration) ? pct * musicAudio.duration : 0;
+        if (radioCurrentTime) radioCurrentTime.textContent = formatSeconds(targetTime);
+        syncSliderVisual(radioSeekSlider, formatSeconds(targetTime));
+      });
+      radioSeekSlider.addEventListener("change", () => {
+        if (Number.isFinite(musicAudio.duration)) {
+          musicAudio.currentTime = (Number(radioSeekSlider.value) / 100) * musicAudio.duration;
+        }
+        isSeeking = false;
+      });
+    }
+
+    // Volume slider
+    if (radioVolumeSlider) {
+      radioVolumeSlider.addEventListener("input", () => {
+        const vol = Number(radioVolumeSlider.value);
+        musicAudio.volume = vol / 100;
+        if (newsAudio) newsAudio.volume = vol / 100;
+        syncSliderVisual(radioVolumeSlider, `${vol}%`);
+        try {
+          localStorage.setItem("radio-volume", String(vol));
+        } catch { }
+      });
+    }
+
+    // Audio element events for continuous folder playback
+    musicAudio.addEventListener("timeupdate", () => {
+      if (isSeeking || !Number.isFinite(musicAudio.duration) || musicAudio.duration <= 0) return;
+      const pct = (musicAudio.currentTime / musicAudio.duration) * 100;
+      if (radioSeekSlider) {
+        radioSeekSlider.value = pct.toFixed(2);
+        syncSliderVisual(radioSeekSlider, formatSeconds(musicAudio.currentTime));
+      }
+      if (radioCurrentTime) radioCurrentTime.textContent = formatSeconds(musicAudio.currentTime);
+    });
+
+    musicAudio.addEventListener("loadedmetadata", () => {
+      if (radioDuration) radioDuration.textContent = formatSeconds(musicAudio.duration);
+    });
+
+    musicAudio.addEventListener("ended", () => {
+      playNextTrack();
+    });
+
+    musicAudio.addEventListener("play", () => {
+      if (radioAutoNewsToggle?.checked && !nextNewsAt) {
+        scheduleNextNews();
+      }
+      renderPlaylist();
+      updateRadioStatusUI();
+    });
+
+    musicAudio.addEventListener("pause", () => {
+      renderPlaylist();
+      updateRadioStatusUI();
+    });
+
+    musicAudio.addEventListener("error", () => {
+      if (tracks.length > 1 && !musicAudio.paused) {
+        playNextTrack();
+      }
+    });
+
+    // News settings & manual trigger
+    radioAutoNewsToggle?.addEventListener("change", () => {
+      try {
+        localStorage.setItem("radio-auto-news", radioAutoNewsToggle.checked ? "1" : "0");
+      } catch { }
+      if (radioAutoNewsToggle.checked) {
+        scheduleNextNews();
+      } else {
+        nextNewsAt = null;
+        updateRadioStatusUI();
+      }
+    });
+
+    radioLocationInput?.addEventListener("change", () => {
+      try {
+        localStorage.setItem("radio-location", getNewsLocation());
+      } catch { }
+      updateRadioStatusUI();
+    });
+
+    radioIntervalInput?.addEventListener("change", () => {
+      const clamped = Math.max(1, Math.min(180, Number.parseInt(radioIntervalInput.value || "30", 10) || 30));
+      radioIntervalInput.value = String(clamped);
+      try {
+        localStorage.setItem("radio-interval", String(clamped));
+      } catch { }
+      if (radioAutoNewsToggle?.checked && nextNewsAt) {
+        scheduleNextNews();
+      }
+    });
+
+    playNewsNowBtn?.addEventListener("click", () => {
+      triggerBudapestNewsBulletin();
+    });
+
+    resumeMusicBtn?.addEventListener("click", () => {
+      stopNewsBroadcast(true);
+    });
+
+    // Music folder actions
+    refreshMusicBtn?.addEventListener("click", () => loadMusicFolder(true));
+    localFolderInput?.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files.length) {
+        handleLocalFolderSelection(e.target.files);
+      }
+    });
+
+    // 1-second timer for the 30-minute Budapest news bulletin countdown
+    newsTickTimer = setInterval(() => {
+      if (!radioAutoNewsToggle?.checked || !nextNewsAt || isFetchingNews || isSpeakingNews) {
+        return;
+      }
+      if (Date.now() >= nextNewsAt) {
+        triggerBudapestNewsBulletin();
+      } else {
+        updateRadioStatusUI();
+      }
+    }, 1000);
+
+    loadMusicFolder();
+  }
+
+  // ========================================================================
   // Initialize
   // ========================================================================
   setLanguage(currentLang);
   renderHistoryList();
   loadOllamaModels();
+  initRadioPlayer();
 });

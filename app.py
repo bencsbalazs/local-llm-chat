@@ -1,12 +1,14 @@
 import os
+import asyncio
 import logging
 import json
 import uuid
 import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import urllib.request
 import urllib.parse
 import re
-from flask import Flask, request, render_template, jsonify, Response, stream_with_context
+from flask import Flask, request, render_template, jsonify, Response, stream_with_context, send_from_directory, abort
 import chromadb
 import ollama
 from langchain_ollama import ChatOllama
@@ -14,6 +16,11 @@ from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, AIMessageChunk
 from langchain_core.tools import tool
 from ddgs import DDGS
+
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
 
 logging.basicConfig(level=logging.INFO)
 
@@ -25,6 +32,11 @@ app = Flask(__name__)
 CHROMA_PATH = "./chroma_memory"
 EMBED_MODEL = "nomic-embed-text"
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+MUSIC_DIR = os.path.abspath(os.environ.get("MUSIC_DIR", "./music"))
+try:
+    os.makedirs(MUSIC_DIR, exist_ok=True)
+except OSError:
+    pass
 ollama_client = ollama.Client(host=OLLAMA_HOST)
 
 chroma_client = chromadb.PersistentClient(path=CHROMA_PATH)
@@ -88,14 +100,15 @@ _VALID_TIMELIMITS = {"d", "w", "m", "y"}
 _GREETING_PATTERN = re.compile(
     r"^\s*(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening)|"
     r"thanks|thank\s+you|thx|ok|okay|bye|goodbye|"
-    r"szia|sziasztok|hell[oó]|üdv|kösz|köszi|köszönöm|viszlát|"
-    r"tere|tsau|aitäh|tänan|head\s+aega)[\s!.,?]*$",
+    r"hallo|servus|moin|guten\s+(morgen|tag|abend)|danke|tschüss|"
+    r"szia|sziasztok|hell[oó]|üdv|kösz|köszi|köszönöm|viszlát)[\s!.,?]*$",
     re.IGNORECASE,
 )
 
 _NEWS_INTENT_PATTERN = re.compile(
     r"\b(news|headlines?|breaking\s+news|breaking\s+stor(?:y|ies)|current\s+events?|"
-    r"hír|hírek|híreket|uudis|uudised)\b",
+    r"nachrichten|schlagzeilen|aktuelles|"
+    r"hír|hírek|híreket)\b",
     re.IGNORECASE,
 )
 
@@ -108,13 +121,15 @@ _STOP_WORDS = {
     "you", "your", "me", "my", "i", "we", "us", "it", "this", "that", "these", "those",
     "tell", "explain", "give", "find", "search", "show", "please", "about",
     "of", "in", "on", "at", "for", "to", "from", "with", "by", "as", "or", "and",
+    # German filler words
+    "der", "die", "das", "ein", "eine", "einen", "einem", "einer",
+    "was", "wer", "wo", "wann", "warum", "wie", "welche", "welcher", "welches",
+    "ist", "sind", "war", "waren", "kann", "kannst", "können", "bitte", "mir", "über",
+    "erkläre", "sag", "zeige", "suche", "und", "oder", "für", "von", "mit", "zu", "im", "am",
     # Hungarian filler words
     "a", "az", "egy", "mi", "mik", "ki", "kik", "hol", "mikor", "miért", "hogy", "hogyan",
     "melyik", "milyen", "van", "vannak", "volt", "lesz", "lehet", "tudsz", "mondd", "el",
     "kérlek", "nekem", "róla", "erről", "arról", "és", "vagy", "hogy", "is",
-    # Estonian filler words
-    "mis", "kes", "kus", "millal", "miks", "kuidas", "milline", "on", "oli", "ole",
-    "kas", "palun", "mulle", "räägi", "selgita", "ja", "või", "et", "see", "need",
 }
 
 
@@ -144,43 +159,96 @@ def _is_news_query(prompt: str) -> bool:
     return bool(prompt and _NEWS_INTENT_PATTERN.search(prompt))
 
 
-def _run_ddg_news(query: str, timelimit: str | None = "w", max_results: int = 5) -> list[dict]:
+APP_TIMEZONE = os.environ.get("TZ", "Europe/Budapest")
+
+
+def _get_local_now(tz_name: str | None = None) -> datetime.datetime:
+    """Return timezone-aware local datetime using client TZ, APP_TIMEZONE, or host localtime."""
+    for candidate in (tz_name, APP_TIMEZONE, "Europe/Budapest"):
+        if not candidate:
+            continue
+        try:
+            return datetime.datetime.now(ZoneInfo(candidate))
+        except (ZoneInfoNotFoundError, Exception):
+            continue
+    return datetime.datetime.now().astimezone()
+
+
+def _dedupe_results(results: list[dict]) -> list[dict]:
+    """Deduplicate search results by URL or normalized title."""
+    deduped: list[dict] = []
+    seen_urls: set[str] = set()
+    seen_titles: set[str] = set()
+    for r in results:
+        url = (r.get("url") or r.get("href") or "").strip()
+        title_key = (r.get("title") or "").strip().lower()
+        if url and url in seen_urls:
+            continue
+        if title_key and title_key in seen_titles:
+            continue
+        if url:
+            seen_urls.add(url)
+        if title_key:
+            seen_titles.add(title_key)
+        deduped.append(r)
+    return deduped
+
+
+def _run_ddg_news(
+    query: str,
+    timelimit: str | None = "w",
+    max_results: int = 8,
+    min_results: int = 5,
+) -> list[dict]:
     clean_query = _extract_keywords(query, max_words=6) or query.strip()
     if not clean_query:
         return []
     tl = _clean_timelimit(timelimit)
-    results: list[dict] = []
+    collected: list[dict] = []
+    fetch_count = max(max_results, min_results + 3)
 
     with DDGS(timeout=10) as ddgs:
         # 1. Try requested timelimit
         if tl:
             try:
-                results = list(ddgs.news(clean_query, timelimit=tl, max_results=max_results))
+                collected.extend(list(ddgs.news(clean_query, timelimit=tl, max_results=fetch_count)))
+                collected = _dedupe_results(collected)
             except Exception as e:
                 logging.info(f"DDG news search (timelimit={tl}) failed: {e}")
 
-        # 2. Widen window if strict
-        if not results and tl in ("d", "w"):
+        # 2. Widen window to past week if 'd' had fewer than min_results
+        if len(collected) < min_results and tl == "d":
             try:
-                results = list(ddgs.news(clean_query, timelimit="m", max_results=max_results))
+                collected.extend(list(ddgs.news(clean_query, timelimit="w", max_results=fetch_count)))
+                collected = _dedupe_results(collected)
+            except Exception as e:
+                logging.info(f"DDG news fallback (timelimit=w) failed: {e}")
+
+        # 3. Widen window to past month if still fewer than min_results
+        if len(collected) < min_results and tl in ("d", "w"):
+            try:
+                collected.extend(list(ddgs.news(clean_query, timelimit="m", max_results=fetch_count)))
+                collected = _dedupe_results(collected)
             except Exception as e:
                 logging.info(f"DDG news fallback (timelimit=m) failed: {e}")
 
-        # 3. Try news without timelimit
-        if not results:
+        # 4. Try news without timelimit if still fewer than min_results
+        if len(collected) < min_results:
             try:
-                results = list(ddgs.news(clean_query, max_results=max_results))
+                collected.extend(list(ddgs.news(clean_query, max_results=fetch_count)))
+                collected = _dedupe_results(collected)
             except Exception as e:
                 logging.info(f"DDG news fallback (no timelimit) failed: {e}")
 
-        # 4. Fallback to general web text search
-        if not results:
+        # 5. Fallback to general web text search if still fewer than min_results
+        if len(collected) < min_results:
             try:
-                results = list(ddgs.text(clean_query, max_results=max_results))
+                collected.extend(list(ddgs.text(clean_query, max_results=fetch_count)))
+                collected = _dedupe_results(collected)
             except Exception as e:
                 logging.info(f"DDG news->text fallback failed: {e}")
 
-    return results
+    return collected[:max_results]
 
 
 def _run_ddg_text(query: str, timelimit: str | None = None, max_results: int = 6) -> list[dict]:
@@ -290,10 +358,10 @@ def duckduckgo_news_search(query: str, timelimit: str | None = "w") -> str:
     if not query or not query.strip():
         return "Please provide a search term to find news."
     try:
-        results = _run_ddg_news(query, timelimit=timelimit, max_results=5)
+        results = _run_ddg_news(query, timelimit=timelimit, max_results=8, min_results=5)
         if not results:
             return f"No news articles found for query '{query.strip()}'. Try broader keywords."
-        return _format_ddg_results(results, limit=5)
+        return _format_ddg_results(results, limit=7)
     except Exception as e:
         logging.warning(f"Error during news search: {e}")
         return f"Could not retrieve news for '{query}' ({str(e)})."
@@ -450,10 +518,12 @@ def list_models():
 def handle_prompt():
     try:
         model_name = None
+        client_tz = None
         if request.is_json:
             data = request.get_json() or {}
             messages_data = data.get("messages", [])
             model_name = data.get("model")
+            client_tz = data.get("timezone")
         else:
             prompt = request.form.get("prompt", "")
             model_name = request.form.get("model")
@@ -482,8 +552,8 @@ def handle_prompt():
 
         # Retrieve relevant memories and build the base system prompt
         memories = query_relevant_memories(latest_user_msg) if latest_user_msg else []
-        now = datetime.datetime.now()
-        today_str = now.strftime("%A, %B %d, %Y")
+        now = _get_local_now(client_tz)
+        today_str = now.strftime("%A, %B %d, %Y (%H:%M %Z)")
         base_system_content = (
             "You are a very smart, helpful, and friendly AI assistant with live DuckDuckGo web search access. "
             f"Today's date is {today_str}. "
@@ -519,12 +589,12 @@ def handle_prompt():
                     }) + "\n").encode("utf-8")
                     try:
                         raw_results = (
-                            _run_ddg_news(latest_user_msg, timelimit="w", max_results=5)
+                            _run_ddg_news(latest_user_msg, timelimit="w", max_results=8, min_results=5)
                             if is_news
                             else _run_ddg_text(latest_user_msg, max_results=6)
                         )
                         if raw_results:
-                            formatted_web = _format_ddg_results(raw_results, limit=6)
+                            formatted_web = _format_ddg_results(raw_results, limit=7 if is_news else 6)
                             system_content += (
                                 "\n\nLive DuckDuckGo search results for the user's latest question:\n"
                                 f"{formatted_web}\n\n"
@@ -682,11 +752,246 @@ def handle_prompt():
         }), 500
 
 
+# ---------------------------------------------------------------------------
+# Music Player & Half-Hourly Budapest News Radio Endpoints
+# ---------------------------------------------------------------------------
+_AUDIO_EXTENSIONS = {".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".webm"}
+
+_RADIO_LANG_CONFIG = {
+    "en": {
+        "name": "English",
+        "native_name": "English",
+        "voice": "en-US-AndrewNeural",
+        "closing": "And now, back to the music.",
+        "news_queries": lambda loc: [f"{loc} news", f"{loc} latest news"],
+        "empty_msg": lambda loc, t_str: f"It is {t_str}. I could not reach the latest news feed for {loc} right now. And now, back to the music.",
+    },
+    "de": {
+        "name": "German",
+        "native_name": "Deutsch",
+        "voice": "de-DE-KatjaNeural",
+        "closing": "Und jetzt zurück zur Musik.",
+        "news_queries": lambda loc: [f"{loc} Nachrichten", f"{loc} aktuell", f"{loc} news"],
+        "empty_msg": lambda loc, t_str: f"Es ist {t_str} Uhr. Leider konnten gerade keine aktuellen Nachrichten aus {loc} abgerufen werden. Und jetzt zurück zur Musik.",
+    },
+    "hu": {
+        "name": "Hungarian",
+        "native_name": "magyar",
+        "voice": "hu-HU-NoemiNeural",
+        "closing": "És most jöjjön újra a zene!",
+        "news_queries": lambda loc: [f"{loc} hírek", f"{loc} friss hírek", f"{loc} news"],
+        "empty_msg": lambda loc, t_str: f"Jó napot, {t_str} van. Jelenleg nem sikerült friss híreket lekérni {loc} térségéből. És most jöjjön újra a zene!",
+    },
+}
+
+
+def _scan_music_directory() -> list[dict]:
+    """Scan MUSIC_DIR recursively for supported audio tracks."""
+    tracks: list[dict] = []
+    if not os.path.isdir(MUSIC_DIR):
+        return tracks
+
+    for root, dirs, files in os.walk(MUSIC_DIR):
+        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        for fname in sorted(files):
+            if fname.startswith("."):
+                continue
+            ext = os.path.splitext(fname)[1].lower()
+            if ext not in _AUDIO_EXTENSIONS:
+                continue
+            full_path = os.path.join(root, fname)
+            rel_path = os.path.relpath(full_path, MUSIC_DIR).replace(os.sep, "/")
+            folder = os.path.dirname(rel_path)
+            stem = os.path.splitext(fname)[0]
+            try:
+                size = os.path.getsize(full_path)
+            except OSError:
+                size = 0
+            tracks.append({
+                "id": rel_path,
+                "name": stem,
+                "filename": fname,
+                "folder": folder,
+                "url": "/api/music/stream/" + urllib.parse.quote(rel_path, safe="/"),
+                "size": size,
+            })
+
+    tracks.sort(key=lambda t: t["id"].lower())
+    return tracks
+
+
+@app.route("/api/music/list", methods=["GET"])
+def list_music_tracks():
+    tracks = _scan_music_directory()
+    return jsonify({
+        "music_dir": MUSIC_DIR,
+        "count": len(tracks),
+        "tracks": tracks,
+    })
+
+
+@app.route("/api/music/stream/<path:track_path>", methods=["GET"])
+def stream_music_track(track_path: str):
+    ext = os.path.splitext(track_path)[1].lower()
+    if ext not in _AUDIO_EXTENSIONS:
+        abort(404)
+    return send_from_directory(MUSIC_DIR, track_path, conditional=True)
+
+
+def _strip_markdown_for_speech(text: str) -> str:
+    """Remove markdown formatting and raw URLs so TTS sounds natural."""
+    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    cleaned = re.sub(r"https?://\S+", "", cleaned)
+    cleaned = re.sub(r"[*_`#>]+", "", cleaned)
+    cleaned = re.sub(r"\n{2,}", "\n\n", cleaned)
+    return cleaned.strip()
+
+
+@app.route("/api/radio/news", methods=["POST"])
+def radio_news_bulletin():
+    data = request.get_json(silent=True) or {}
+    location = (data.get("location") or "Budapest").strip() or "Budapest"
+    lang = (data.get("language") or "en").strip().lower()
+    if lang not in _RADIO_LANG_CONFIG:
+        lang = "en"
+    lang_cfg = _RADIO_LANG_CONFIG[lang]
+
+    requested_model = (data.get("model") or "").strip()
+    installed_models = get_installed_llms()
+    if installed_models:
+        model_name = requested_model if requested_model in installed_models else get_default_model(installed_models)
+    else:
+        model_name = requested_model or DEFAULT_MODEL
+
+    # 1. Search DuckDuckGo News and collect at least 5 unique recent stories
+    min_news_items = 5
+    raw_results: list[dict] = []
+    queries = lang_cfg["news_queries"](location)
+    for q in queries:
+        try:
+            batch = _run_ddg_news(q, timelimit="d", max_results=8, min_results=min_news_items)
+            raw_results = _dedupe_results(raw_results + batch)
+            if len(raw_results) >= min_news_items:
+                break
+        except Exception as e:
+            logging.warning(f"Radio news query {q!r} failed: {e}")
+
+    sources: list[dict] = []
+    for r in raw_results[:7]:
+        url = r.get("url") or r.get("href", "")
+        sources.append({
+            "title": r.get("title", "Untitled"),
+            "url": url,
+            "source": r.get("source", ""),
+            "date": r.get("date", ""),
+            "body": (r.get("body") or "").strip(),
+        })
+
+    client_tz = (data.get("timezone") or "").strip() or None
+    now = _get_local_now(client_tz)
+    time_str = now.strftime("%H:%M")
+    date_str = now.strftime("%Y-%m-%d")
+
+    if not sources:
+        return jsonify({
+            "location": location,
+            "language": lang,
+            "model": model_name,
+            "generated_at": now.isoformat(timespec="seconds"),
+            "script": lang_cfg["empty_msg"](location, time_str),
+            "sources": [],
+        })
+
+    # 2. Ask Ollama to write a crisp spoken radio anchor news script covering at least 5 stories
+    story_count = min(len(sources), 7)
+    target_stories = min(len(sources), max(5, len(sources)))
+    articles_text = _format_ddg_results(raw_results, limit=story_count)
+    radio_system = (
+        f"You are a warm, professional radio news anchor broadcasting live at {time_str} ({date_str}). "
+        f"CRITICAL LANGUAGE REQUIREMENT: Write the ENTIRE spoken news bulletin strictly in {lang_cfg['name']} ({lang_cfg['native_name']}). "
+        f"If any source articles are in another language, translate and report them naturally in {lang_cfg['name']}.\n"
+        f"Summarize the most recent news from {location} using ONLY the provided live articles below.\n"
+        "Rules:\n"
+        f"- Start with a short radio greeting in {lang_cfg['name']} mentioning the exact local time ({time_str}) and {location}.\n"
+        f"- You MUST cover AT LEAST 5 distinct news stories (report {target_stories} stories from the provided list, one brief clear paragraph or 1-2 smooth sentences per story, about 150-230 words total).\n"
+        "- Do NOT use markdown formatting, bullet points, numbers, asterisks, hashtags, or URLs — write pure spoken prose.\n"
+        f"- End with exactly: \"{lang_cfg['closing']}\""
+    )
+    radio_user = (
+        f"Latest DuckDuckGo News articles for {location} "
+        f"(write the entire radio script in {lang_cfg['name']}, covering at least 5 stories):\n\n{articles_text}"
+    )
+
+    script = ""
+    try:
+        llm = ChatOllama(model=model_name, base_url=OLLAMA_HOST)
+        resp = llm.invoke([SystemMessage(content=radio_system), HumanMessage(content=radio_user)])
+        raw_content = getattr(resp, "content", "")
+        if isinstance(raw_content, list):
+            raw_content = "".join(
+                part.get("text", "") if isinstance(part, dict) else str(part) for part in raw_content
+            )
+        script = _strip_markdown_for_speech(str(raw_content))
+    except Exception as e:
+        logging.warning(f"Ollama radio bulletin summary failed, using direct headlines: {e}")
+
+    if not script:
+        # Fallback: direct spoken headline readout if LLM is unavailable
+        headlines = ". ".join(s["title"] for s in sources[:max(5, len(sources))])
+        script = f"{location}, {time_str}. {headlines}. {lang_cfg['closing']}"
+
+    return jsonify({
+        "location": location,
+        "language": lang,
+        "model": model_name,
+        "generated_at": now.isoformat(timespec="seconds"),
+        "script": script,
+        "sources": [{"title": s["title"], "url": s["url"], "source": s["source"], "date": s["date"]} for s in sources],
+    })
+
+
+async def _synthesize_edge_tts(text: str, voice: str) -> bytes:
+    communicate = edge_tts.Communicate(text, voice=voice)
+    chunks: list[bytes] = []
+    async for chunk in communicate.stream():
+        if chunk.get("type") == "audio":
+            chunks.append(chunk["data"])
+    return b"".join(chunks)
+
+
+@app.route("/api/radio/tts", methods=["POST"])
+def radio_tts():
+    if edge_tts is None:
+        return jsonify({"error": "Server TTS not installed; use browser speech synthesis."}), 503
+
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
+    if not text:
+        return jsonify({"error": "No text provided."}), 400
+
+    lang = (data.get("language") or "en").strip().lower()
+    voice = _RADIO_LANG_CONFIG.get(lang, _RADIO_LANG_CONFIG["en"])["voice"]
+
+    last_err = None
+    for attempt in range(2):
+        try:
+            audio_bytes = asyncio.run(_synthesize_edge_tts(text[:2500], voice))
+            if audio_bytes:
+                return Response(audio_bytes, mimetype="audio/mpeg")
+            last_err = "TTS returned empty audio."
+        except Exception as e:
+            last_err = str(e)
+            logging.warning(f"Edge TTS attempt {attempt + 1} failed ({e})")
+
+    return jsonify({"error": f"TTS synthesis failed: {last_err}"}), 503
+
+
 @app.after_request
 def add_header(response):
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    response.headers["Expires"] = "0"
+    if not request.path.startswith("/api/music/stream/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
     return response
 
 

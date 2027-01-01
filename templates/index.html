@@ -1,345 +1,489 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <script>
-      try {
-        var scheme = localStorage.getItem("color-scheme");
-        if (!scheme) {
-          var legacy = localStorage.getItem("llm-theme");
-          if (legacy === "dark" || legacy === "glass") scheme = "dark";
-          else if (legacy === "light" || legacy === "chrome") scheme = "light";
-        }
-        if (scheme === "light" || scheme === "dark") {
-          document.querySelector('meta[name="color-scheme"]').content = scheme;
-        }
-      } catch (e) {}
-    </script>
-    <title>Local Gemini</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-      rel="stylesheet"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css"
-    />
-    <link rel="stylesheet" href="/static/style.css" />
 
-    <!-- Markdown & Syntax Highlighting -->
-    <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" defer></script>
-    <script src="/static/script.js" defer></script>
-  </head>
-  <body>
-    <div class="gemini-app" id="geminiApp">
-      <!-- Mobile sidebar backdrop -->
-      <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var scheme = localStorage.getItem("color-scheme");
+      if (!scheme) {
+        var legacy = localStorage.getItem("llm-theme");
+        if (legacy === "dark" || legacy === "glass") scheme = "dark";
+        else if (legacy === "light" || legacy === "chrome") scheme = "light";
+      }
+      if (scheme === "light" || scheme === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = scheme;
+      }
+    } catch (e) { }
+  </script>
+  <title>Local LLM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link rel="stylesheet"
+    href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark.min.css" />
+  <link rel="stylesheet" href="/static/style.css" />
 
-      <!-- Collapsible Gemini Navigation Rail / Sidebar -->
-      <aside class="gemini-sidebar" id="chatSidebar" aria-label="Chat navigation">
-        <div class="sidebar-top">
-          <button
-            type="button"
-            class="icon-circle-btn"
-            id="toggleSidebarBtn"
-            title="Toggle menu"
-            data-i18n-title="sidebar_toggle"
-            aria-label="Toggle menu"
-            aria-expanded="true"
-            aria-controls="chatSidebar"
-          >
+  <!-- Markdown & Syntax Highlighting -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js" defer></script>
+  <script src="/static/script.js" defer></script>
+</head>
+
+<body>
+  <div class="gemini-app" id="geminiApp">
+    <!-- Mobile sidebar backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <!-- Collapsible Gemini Navigation Rail / Sidebar -->
+    <aside class="gemini-sidebar" id="chatSidebar" aria-label="Chat navigation">
+      <div class="sidebar-top">
+        <button type="button" class="icon-circle-btn" id="toggleSidebarBtn" title="Toggle menu"
+          data-i18n-title="sidebar_toggle" aria-label="Toggle menu" aria-expanded="true" aria-controls="chatSidebar">
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button type="button" class="new-chat-pill" id="newChatBtn" title="New chat" data-i18n-title="btn_new_chat">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>
+          <span class="sidebar-label" data-i18n="btn_new_chat">New chat</span>
+        </button>
+        <button type="button" class="radio-nav-pill" id="toggleRadioSidebarBtn" title="Open Radio & Music player"
+          data-i18n-title="radio_open" aria-expanded="false" aria-controls="radioPanel">
+          <span class="radio-nav-icon-wrap">
+            <i class="bi bi-broadcast" aria-hidden="true"></i>
+            <span class="radio-live-dot" id="radioSidebarDot" hidden></span>
+          </span>
+          <span class="sidebar-label" data-i18n="radio_title">Radio &amp; Music</span>
+        </button>
+      </div>
+
+      <div class="sidebar-history">
+        <div class="sidebar-section-label sidebar-label" data-i18n="sidebar_recent">
+          Recent
+        </div>
+        <div id="chatHistoryList" class="history-list" role="list"></div>
+        <p id="sidebarEmptyHint" class="sidebar-empty sidebar-label" data-i18n="sidebar_empty" hidden>
+          No recent chats yet
+        </p>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="sidebar-footer-btn" id="configureApiBtn" title="Settings"
+          data-i18n-title="menu_settings">
+          <i class="bi bi-gear" aria-hidden="true"></i>
+          <span class="sidebar-label" data-i18n="menu_settings">Settings</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="gemini-main">
+      <header class="gemini-topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-circle-btn mobile-menu-btn" id="mobileMenuBtn" title="Toggle menu"
+            data-i18n-title="sidebar_toggle" aria-label="Toggle menu">
             <i class="bi bi-list" aria-hidden="true"></i>
           </button>
-        </div>
 
-        <div class="sidebar-actions">
-          <button
-            type="button"
-            class="new-chat-pill"
-            id="newChatBtn"
-            title="New chat"
-            data-i18n-title="btn_new_chat"
-          >
-            <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            <span class="sidebar-label" data-i18n="btn_new_chat">New chat</span>
+          <button type="button" class="gemini-brand" id="brandHomeBtn">
+            <svg class="gemini-sparkle-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="geminiSparkleGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#4285F4" />
+                  <stop offset="52%" stop-color="#9B72CB" />
+                  <stop offset="100%" stop-color="#D96570" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M14 2C14.7 8.4 19.6 13.3 26 14C19.6 14.7 14.7 19.6 14 26C13.3 19.6 8.4 14.7 2 14C8.4 13.3 13.3 8.4 14 2Z"
+                fill="url(#geminiSparkleGrad)" />
+            </svg>
+            <span class="brand-title" data-i18n="app_title">Local LLM</span>
           </button>
+
+          <!-- Ollama Model Picker -->
+          <div class="picker-group model-picker-group">
+            <label for="modelSelect" class="visually-hidden" data-i18n="model_label">Model</label>
+            <select id="modelSelect" name="model" class="gemini-select model-select" aria-label="Ollama model">
+              <button>
+                <selectedcontent></selectedcontent>
+              </button>
+              {% if installed_models %} {% for m in installed_models %}
+              <option value="{{ m }}">
+                {{ m }}
+              </option>
+              {% endfor %} {% else %}
+              <option value="" disabled selected>
+                {% if ollama_connected %}No Ollama models found{% else
+                %}Ollama unreachable{% endif %}
+              </option>
+              {% endif %}
+            </select>
+            <button type="button" class="icon-circle-btn icon-circle-sm" id="refreshModelsBtn"
+              title="Refresh Ollama models" data-i18n-title="model_refresh" aria-label="Refresh Ollama models">
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
 
-        <div class="sidebar-history">
-          <div class="sidebar-section-label sidebar-label" data-i18n="sidebar_recent">Recent</div>
-          <div id="chatHistoryList" class="history-list" role="list"></div>
-          <p id="sidebarEmptyHint" class="sidebar-empty sidebar-label" data-i18n="sidebar_empty" hidden>
-            No recent chats yet
-          </p>
-        </div>
+        <div class="topbar-right">
+          <!-- Language Switcher Dropdown -->
+          <div class="picker-group lang-picker-group">
+            <label for="langSelect" class="visually-hidden" data-i18n="language_label">Language</label>
+            <i class="bi bi-globe2 select-leading-icon" aria-hidden="true"></i>
+            <select id="langSelect" name="language" class="gemini-select lang-select" aria-label="Language">
+              <button>
+                <selectedcontent></selectedcontent>
+              </button>
+              <option value="en" selected>🇬🇧 English</option>
+              <option value="de">🇩🇪 Deutsch</option>
+              <option value="hu">🇭🇺 Magyar</option>
+            </select>
+          </div>
 
-        <div class="sidebar-footer">
-          <button
-            type="button"
-            class="sidebar-footer-btn"
-            id="configureApiBtn"
-            title="Settings"
-            data-i18n-title="menu_settings"
-          >
-            <i class="bi bi-gear" aria-hidden="true"></i>
-            <span class="sidebar-label" data-i18n="menu_settings">Settings</span>
+          <!-- Radio & Music Panel Toggle -->
+          <button type="button" class="icon-circle-btn radio-topbar-btn" id="toggleRadioTopBtn"
+            title="Open Radio & Music player" data-i18n-title="radio_open" aria-label="Open Radio & Music player"
+            aria-expanded="false" aria-controls="radioPanel">
+            <i class="bi bi-music-note-beamed" aria-hidden="true"></i>
+            <span class="radio-live-dot" id="radioTopDot" hidden></span>
           </button>
+
+          <!-- Theme Toggle (System-aware 2-state override) -->
+          <button type="button" class="icon-circle-btn theme-toggle-btn" id="themeToggleBtn">
+            <span class="theme-option-dark">
+              <i class="bi bi-moon-stars" aria-hidden="true"></i>
+              <span class="visually-hidden" data-i18n="theme_toggle_dark">Switch to dark theme</span>
+            </span>
+            <span class="theme-option-light">
+              <i class="bi bi-sun" aria-hidden="true"></i>
+              <span class="visually-hidden" data-i18n="theme_toggle_light">Switch to light theme</span>
+            </span>
+          </button>
+
+          <div class="user-avatar" title="Local User" data-i18n-title="user_local" aria-hidden="true">
+            U
+          </div>
         </div>
-      </aside>
+      </header>
 
-      <!-- Main Gemini Chat Workspace -->
-      <div class="gemini-main">
-        <!-- Minimal Unified Top Bar -->
-        <header class="gemini-topbar">
-          <div class="topbar-left">
-            <button
-              type="button"
-              class="icon-circle-btn mobile-menu-btn"
-              id="mobileMenuBtn"
-              title="Toggle menu"
-              data-i18n-title="sidebar_toggle"
-              aria-label="Toggle menu"
-            >
-              <i class="bi bi-list" aria-hidden="true"></i>
-            </button>
+      <!-- Scrollable Chat Viewport -->
+      <main class="chat-scroll-area" id="chatContainer">
+        <div class="chat-column">
+          <!-- Gemini Welcome State -->
+          <section class="welcome-screen" id="emptyState" aria-label="Welcome">
+            <div class="welcome-header">
+              <h1 class="welcome-greeting" data-i18n="chat_greeting">
+                Hello there
+              </h1>
+              <p class="welcome-subtitle" data-i18n="chat_empty_title">
+                How can I help you today?
+              </p>
+            </div>
 
-            <button type="button" class="gemini-brand" id="brandHomeBtn">
-              <svg class="gemini-sparkle-logo" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                <defs>
-                  <linearGradient id="geminiSparkleGrad" x1="2" y1="2" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stop-color="#4285F4" />
-                    <stop offset="52%" stop-color="#9B72CB" />
-                    <stop offset="100%" stop-color="#D96570" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M14 2C14.7 8.4 19.6 13.3 26 14C19.6 14.7 14.7 19.6 14 26C13.3 19.6 8.4 14.7 2 14C8.4 13.3 13.3 8.4 14 2Z"
-                  fill="url(#geminiSparkleGrad)"
-                />
-              </svg>
-              <span class="brand-title" data-i18n="app_title">Local Gemini</span>
-            </button>
-
-            <!-- Ollama Model Picker -->
-            <div class="picker-group model-picker-group">
-              <label for="modelSelect" class="visually-hidden" data-i18n="model_label">Model</label>
-              <select
-                id="modelSelect"
-                name="model"
-                class="gemini-select model-select"
-                aria-label="Ollama model"
-              >
-                <button>
-                  <selectedcontent></selectedcontent>
-                </button>
-                {% if installed_models %}
-                  {% for m in installed_models %}
-                  <option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>
-                  {% endfor %}
-                {% else %}
-                  <option value="" disabled selected>
-                    {% if ollama_connected %}No Ollama models found{% else %}Ollama unreachable{% endif %}
-                  </option>
-                {% endif %}
-              </select>
-              <button
-                type="button"
-                class="icon-circle-btn icon-circle-sm"
-                id="refreshModelsBtn"
-                title="Refresh Ollama models"
-                data-i18n-title="model_refresh"
-                aria-label="Refresh Ollama models"
-              >
-                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            <div class="suggestion-grid" id="suggestionGrid">
+              <button type="button" class="suggestion-card" data-suggestion-idx="1">
+                <span class="suggestion-icon icon-blue"><i class="bi bi-lightbulb" aria-hidden="true"></i></span>
+                <span class="suggestion-title" data-i18n="suggestion_1_title">Explain a concept</span>
+                <span class="suggestion-text" data-i18n="suggestion_1_prompt">
+                  Explain how transformers and attention work in simple terms.
+                </span>
+              </button>
+              <button type="button" class="suggestion-card" data-suggestion-idx="2">
+                <span class="suggestion-icon icon-purple"><i class="bi bi-code-slash" aria-hidden="true"></i></span>
+                <span class="suggestion-title" data-i18n="suggestion_2_title">Write code</span>
+                <span class="suggestion-text" data-i18n="suggestion_2_prompt">
+                  Write a clean Python script to watch a folder and organize
+                  files by type.
+                </span>
+              </button>
+              <button type="button" class="suggestion-card" data-suggestion-idx="3">
+                <span class="suggestion-icon icon-rose"><i class="bi bi-newspaper" aria-hidden="true"></i></span>
+                <span class="suggestion-title" data-i18n="suggestion_3_title">Latest news</span>
+                <span class="suggestion-text" data-i18n="suggestion_3_prompt">
+                  What are the biggest technology news headlines today?
+                </span>
+              </button>
+              <button type="button" class="suggestion-card" data-suggestion-idx="4">
+                <span class="suggestion-icon icon-teal"><i class="bi bi-stars" aria-hidden="true"></i></span>
+                <span class="suggestion-title" data-i18n="suggestion_4_title">Brainstorm ideas</span>
+                <span class="suggestion-text" data-i18n="suggestion_4_prompt">
+                  Give me 5 creative weekend project ideas I can build with a
+                  local LLM.
+                </span>
               </button>
             </div>
-          </div>
+          </section>
 
-          <div class="topbar-right">
-            <!-- Language Switcher Dropdown -->
-            <div class="picker-group lang-picker-group">
-              <label for="langSelect" class="visually-hidden" data-i18n="language_label">Language</label>
-              <i class="bi bi-globe2 select-leading-icon" aria-hidden="true"></i>
-              <select
-                id="langSelect"
-                name="language"
-                class="gemini-select lang-select"
-                aria-label="Language"
-              >
-                <button>
-                  <selectedcontent></selectedcontent>
-                </button>
-                <option value="en">🇬🇧 English</option>
-                <option value="hu">🇭🇺 Magyar</option>
-                <option value="et">🇪🇪 Eesti</option>
-              </select>
-            </div>
+          <!-- Active Message Feed -->
+          <div class="message-feed" id="messageFeed" aria-live="polite"></div>
+        </div>
+      </main>
 
-            <!-- Theme Toggle (System-aware 2-state override) -->
-            <button type="button" class="icon-circle-btn theme-toggle-btn" id="themeToggleBtn">
-              <span class="theme-option-dark">
-                <i class="bi bi-moon-stars" aria-hidden="true"></i>
-                <span class="visually-hidden" data-i18n="theme_toggle_dark">Switch to dark theme</span>
-              </span>
-              <span class="theme-option-light">
-                <i class="bi bi-sun" aria-hidden="true"></i>
-                <span class="visually-hidden" data-i18n="theme_toggle_light">Switch to light theme</span>
-              </span>
+      <!-- Docked Mini-Player Bar (shown when Radio/Music is active) -->
+      <div class="radio-mini-bar" id="radioMiniBar" hidden>
+        <div class="radio-mini-inner">
+          <button type="button" class="radio-mini-info" id="radioMiniOpenBtn">
+            <span class="eq-bars" id="radioMiniEq" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+            <span class="radio-mini-text">
+              <span class="radio-mini-title" id="radioMiniTitle">No track selected</span>
+              <span class="radio-mini-sub" id="radioMiniSub">Standby</span>
+            </span>
+          </button>
+          <div class="radio-mini-controls">
+            <button type="button" class="icon-circle-btn icon-circle-sm" id="miniPrevBtn" title="Previous track"
+              data-i18n-title="radio_prev" aria-label="Previous track">
+              <i class="bi bi-skip-start-fill" aria-hidden="true"></i>
             </button>
-
-            <div class="user-avatar" title="Local User" data-i18n-title="user_local" aria-hidden="true">U</div>
+            <button type="button" class="icon-circle-btn icon-circle-sm radio-mini-play" id="miniPlayPauseBtn"
+              title="Play" data-i18n-title="radio_play" aria-label="Play">
+              <i class="bi bi-play-fill" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-circle-btn icon-circle-sm" id="miniNextBtn" title="Next track"
+              data-i18n-title="radio_next" aria-label="Next track">
+              <i class="bi bi-skip-end-fill" aria-hidden="true"></i>
+            </button>
           </div>
-        </header>
-
-        <!-- Scrollable Chat Viewport -->
-        <main class="chat-scroll-area" id="chatContainer">
-          <div class="chat-column">
-            <!-- Gemini Welcome State -->
-            <section class="welcome-screen" id="emptyState" aria-label="Welcome">
-              <div class="welcome-header">
-                <h1 class="welcome-greeting" data-i18n="chat_greeting">Hello there</h1>
-                <p class="welcome-subtitle" data-i18n="chat_empty_title">How can I help you today?</p>
-              </div>
-
-              <div class="suggestion-grid" id="suggestionGrid">
-                <button type="button" class="suggestion-card" data-suggestion-idx="1">
-                  <span class="suggestion-icon icon-blue"><i class="bi bi-lightbulb" aria-hidden="true"></i></span>
-                  <span class="suggestion-title" data-i18n="suggestion_1_title">Explain a concept</span>
-                  <span class="suggestion-text" data-i18n="suggestion_1_prompt">
-                    Explain how transformers and attention work in simple terms.
-                  </span>
-                </button>
-                <button type="button" class="suggestion-card" data-suggestion-idx="2">
-                  <span class="suggestion-icon icon-purple"><i class="bi bi-code-slash" aria-hidden="true"></i></span>
-                  <span class="suggestion-title" data-i18n="suggestion_2_title">Write code</span>
-                  <span class="suggestion-text" data-i18n="suggestion_2_prompt">
-                    Write a clean Python script to watch a folder and organize files by type.
-                  </span>
-                </button>
-                <button type="button" class="suggestion-card" data-suggestion-idx="3">
-                  <span class="suggestion-icon icon-rose"><i class="bi bi-newspaper" aria-hidden="true"></i></span>
-                  <span class="suggestion-title" data-i18n="suggestion_3_title">Latest news</span>
-                  <span class="suggestion-text" data-i18n="suggestion_3_prompt">
-                    What are the biggest technology news headlines today?
-                  </span>
-                </button>
-                <button type="button" class="suggestion-card" data-suggestion-idx="4">
-                  <span class="suggestion-icon icon-teal"><i class="bi bi-stars" aria-hidden="true"></i></span>
-                  <span class="suggestion-title" data-i18n="suggestion_4_title">Brainstorm ideas</span>
-                  <span class="suggestion-text" data-i18n="suggestion_4_prompt">
-                    Give me 5 creative weekend project ideas I can build with a local LLM.
-                  </span>
-                </button>
-              </div>
-            </section>
-
-            <!-- Active Message Feed -->
-            <div class="message-feed" id="messageFeed" aria-live="polite"></div>
-          </div>
-        </main>
-
-        <!-- Gemini Floating Prompt Composer -->
-        <footer class="composer-region">
-          <div class="composer-column">
-            <form id="promptForm" class="composer-box">
-              <label for="promptInput" class="visually-hidden" data-i18n="chat_input_placeholder">
-                Ask Local Gemini
-              </label>
-              <textarea
-                id="promptInput"
-                class="composer-textarea"
-                placeholder="Ask Local Gemini"
-                data-i18n-placeholder="chat_input_placeholder"
-                rows="1"
-                required
-              ></textarea>
-              <div class="composer-toolbar">
-                <div class="composer-meta">
-                  <span class="composer-model-chip" id="composerModelChip">
-                    <span
-                      class="status-dot {% if ollama_connected and installed_models %}connected{% else %}disconnected{% endif %}"
-                      id="ollamaStatusDot"
-                    ></span>
-                    <span id="composerModelName">
-                      {{ default_model if default_model else ('No models' if ollama_connected else 'Ollama offline') }}
-                    </span>
-                  </span>
-                </div>
-                <div class="composer-actions">
-                  <button
-                    type="submit"
-                    class="send-circle-btn"
-                    id="submitBtn"
-                    title="Send"
-                    data-i18n-title="btn_send"
-                    aria-label="Send"
-                  >
-                    <i class="bi bi-send-fill" aria-hidden="true"></i>
-                  </button>
-                </div>
-              </div>
-            </form>
-            <p class="composer-disclaimer" data-i18n="chat_disclaimer">
-              Local AI can make mistakes, so double-check its responses.
-            </p>
-          </div>
-        </footer>
+        </div>
       </div>
+
+      <!-- Gemini Floating Prompt Composer -->
+      <footer class="composer-region">
+        <div class="composer-column">
+          <form id="promptForm" class="composer-box">
+            <label for="promptInput" class="visually-hidden" data-i18n="chat_input_placeholder">
+              Ask Local LLM
+            </label>
+            <textarea id="promptInput" class="composer-textarea" placeholder="Ask Local LLM"
+              data-i18n-placeholder="chat_input_placeholder" rows="1" required></textarea>
+            <div class="composer-toolbar">
+              <div class="composer-meta">
+                <span class="composer-model-chip" id="composerModelChip">
+                  <span
+                    class="status-dot {% if ollama_connected and installed_models %}connected{% else %}disconnected{% endif %}"
+                    id="ollamaStatusDot"></span>
+                  <span id="composerModelName">
+                    {{ default_model if default_model else ('No models' if
+                    ollama_connected else 'Ollama offline') }}
+                  </span>
+                </span>
+              </div>
+              <div class="composer-actions">
+                <button type="submit" class="send-circle-btn" id="submitBtn" title="Send" data-i18n-title="btn_send"
+                  aria-label="Send">
+                  <i class="bi bi-send-fill" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+          </form>
+          <p class="composer-disclaimer" data-i18n="chat_disclaimer">
+            Local AI can make mistakes, so double-check its responses.
+          </p>
+        </div>
+      </footer>
     </div>
 
-    <!-- Native Modal Dialog for Server Settings -->
-    <dialog id="apiConfigModal" class="gemini-dialog" closedby="any" aria-labelledby="apiModalTitle">
-      <div class="dialog-header">
-        <h1 class="dialog-title" id="apiModalTitle" data-i18n="modal_title">Settings</h1>
-        <button
-          type="button"
-          class="icon-circle-btn icon-circle-sm"
-          id="closeApiModalBtn"
-          aria-label="Close"
-        >
+    <!-- Collapsible Right-Side Radio & Music Player Panel -->
+    <aside class="radio-panel" id="radioPanel" aria-label="Radio and Music Player" hidden>
+      <div class="radio-panel-header">
+        <div class="radio-panel-heading">
+          <i class="bi bi-broadcast radio-heading-icon" aria-hidden="true"></i>
+          <h2 class="radio-panel-title" data-i18n="radio_title">
+            Radio &amp; Music
+          </h2>
+        </div>
+        <button type="button" class="icon-circle-btn icon-circle-sm" id="closeRadioPanelBtn" title="Close Radio panel"
+          data-i18n-title="radio_close" aria-label="Close Radio panel">
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <form method="dialog" id="apiConfigForm" class="dialog-body">
-        <div class="form-field">
-          <label for="apiUrlInput" class="field-label" data-i18n="modal_api_url">Prompt API URL</label>
-          <input
-            type="text"
-            class="field-input"
-            id="apiUrlInput"
-            placeholder="/prompt"
-            autofocus
-          />
-          <p class="field-hint" data-i18n="modal_api_hint">
-            Local Flask backend (e.g. /prompt) or direct Ollama endpoint (e.g. http://localhost:11434/api/chat).
-          </p>
-        </div>
-        <div class="form-field">
-          <label for="modalModelSelect" class="field-label" data-i18n="modal_model_name">Active Ollama Model</label>
-          <select id="modalModelSelect" name="modalModel" class="gemini-select modal-model-select">
-            <button>
-              <selectedcontent></selectedcontent>
+
+      <div class="radio-panel-body">
+        <!-- Now Playing Card -->
+        <section class="radio-card now-playing-card" aria-label="Now playing">
+          <div class="now-playing-top">
+            <div class="album-badge" id="radioAlbumBadge" aria-hidden="true">
+              <i class="bi bi-disc"></i>
+            </div>
+            <div class="now-playing-meta">
+              <div class="now-playing-title" id="radioTrackTitle" data-i18n="radio_no_track">
+                No track selected
+              </div>
+              <div class="now-playing-sub" id="radioTrackSub" data-i18n="radio_select_hint">
+                Add audio files to ./music or pick a local folder
+              </div>
+            </div>
+          </div>
+
+          <div class="seek-row">
+            <span class="time-label" id="radioCurrentTime">0:00</span>
+            <label for="radioSeekSlider" class="visually-hidden" data-i18n="radio_seek">Track position</label>
+            <input type="range" id="radioSeekSlider" class="gemini-slider" min="0" max="100" step="0.1" value="0" />
+            <span class="time-label" id="radioDuration">0:00</span>
+          </div>
+
+          <div class="transport-row">
+            <button type="button" class="icon-circle-btn icon-circle-sm" id="radioShuffleBtn" title="Shuffle"
+              data-i18n-title="radio_shuffle" aria-label="Shuffle" aria-pressed="false">
+              <i class="bi bi-shuffle" aria-hidden="true"></i>
             </button>
-          </select>
-        </div>
-        <div class="dialog-footer">
-          <button type="submit" value="cancel" class="dialog-btn dialog-btn-secondary" data-i18n="btn_cancel">
-            Cancel
+            <button type="button" class="icon-circle-btn" id="radioPrevBtn" title="Previous track"
+              data-i18n-title="radio_prev" aria-label="Previous track">
+              <i class="bi bi-skip-start-fill" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="play-main-btn" id="radioPlayPauseBtn" title="Play" data-i18n-title="radio_play"
+              aria-label="Play">
+              <i class="bi bi-play-fill" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-circle-btn" id="radioNextBtn" title="Next track"
+              data-i18n-title="radio_next" aria-label="Next track">
+              <i class="bi bi-skip-end-fill" aria-hidden="true"></i>
+            </button>
+            <div class="volume-group">
+              <i class="bi bi-volume-up" aria-hidden="true"></i>
+              <label for="radioVolumeSlider" class="visually-hidden" data-i18n="radio_volume">Volume</label>
+              <input type="range" id="radioVolumeSlider" class="gemini-slider volume-slider" min="0" max="100" step="1"
+                value="80" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Half-Hourly Budapest News Section -->
+        <section class="radio-card news-schedule-card" aria-label="Half-hourly Budapest news">
+          <div class="news-card-header">
+            <div class="news-card-title-wrap">
+              <i class="bi bi-newspaper" aria-hidden="true"></i>
+              <h3 class="radio-card-title" data-i18n="radio_news_title">
+                Half-Hourly News
+              </h3>
+            </div>
+            <span class="news-status-pill" id="radioNewsStatusPill" data-i18n="radio_status_idle">Standby</span>
+          </div>
+
+          <div class="news-toggle-row">
+            <label class="switch-label" for="radioAutoNewsToggle">
+              <span data-i18n="radio_auto_news">Auto news bulletin</span>
+              <input type="checkbox" id="radioAutoNewsToggle" class="gemini-switch" switch checked />
+            </label>
+          </div>
+
+          <div class="news-config-grid">
+            <div class="mini-field">
+              <label for="radioLocationInput" class="mini-label" data-i18n="radio_location_label">News city /
+                topic</label>
+              <input type="text" id="radioLocationInput" class="mini-input" value="Budapest" />
+            </div>
+            <div class="mini-field mini-field-short">
+              <label for="radioIntervalInput" class="mini-label" data-i18n="radio_interval_label">Every (min)</label>
+              <input type="number" id="radioIntervalInput" class="mini-input" min="1" max="180" value="30" />
+            </div>
+          </div>
+
+          <div class="news-action-row">
+            <button type="button" class="radio-action-btn radio-action-primary" id="playNewsNowBtn">
+              <i class="bi bi-megaphone-fill" aria-hidden="true"></i>
+              <span data-i18n="radio_news_now">Play news now</span>
+            </button>
+            <button type="button" class="radio-action-btn radio-action-secondary" id="resumeMusicBtn" hidden>
+              <i class="bi bi-music-note-beamed" aria-hidden="true"></i>
+              <span data-i18n="radio_resume_music">Resume music</span>
+            </button>
+          </div>
+
+          <div class="news-bulletin-box" id="radioBulletinBox" hidden>
+            <div class="news-bulletin-meta" id="radioBulletinMeta"></div>
+            <p class="news-bulletin-script" id="radioBulletinScript"></p>
+            <div class="news-sources-wrap" id="radioBulletinSourcesWrap" hidden>
+              <div class="news-sources-label" data-i18n="radio_sources">
+                Sources
+              </div>
+              <ul class="news-sources-list" id="radioBulletinSources"></ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- Music Folder Playlist -->
+        <section class="radio-card playlist-card" aria-label="Music folder playlist">
+          <div class="playlist-header">
+            <div class="playlist-title-wrap">
+              <h3 class="radio-card-title" data-i18n="radio_playlist_title">
+                Music Folder
+              </h3>
+              <span class="playlist-count-badge" id="radioTrackCount">0</span>
+            </div>
+            <div class="playlist-header-actions">
+              <button type="button" class="icon-circle-btn icon-circle-sm" id="refreshMusicBtn"
+                title="Refresh music folder" data-i18n-title="radio_refresh_folder" aria-label="Refresh music folder">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+              </button>
+              <label class="pick-folder-btn" for="localFolderInput">
+                <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                <span data-i18n="radio_pick_folder">Pick local folder</span>
+              </label>
+              <input type="file" id="localFolderInput" class="visually-hidden" webkitdirectory directory multiple
+                accept="audio/*" />
+            </div>
+          </div>
+          <div class="playlist-dir-path" id="radioMusicDirPath">./music</div>
+          <div class="playlist-list" id="radioPlaylist" role="list"></div>
+          <p class="playlist-empty" id="radioEmptyFolder" data-i18n="radio_empty_folder" hidden>
+            No audio files found in the music folder yet. Put
+            .mp3/.wav/.ogg/.flac files in ./music (or set HOST_MUSIC_DIR) or
+            click Pick local folder.
+          </p>
+        </section>
+      </div>
+
+      <audio id="musicAudio" preload="metadata"></audio>
+      <audio id="newsAudio" preload="auto"></audio>
+    </aside>
+  </div>
+
+  <!-- Native Modal Dialog for Server Settings -->
+  <dialog id="apiConfigModal" class="gemini-dialog" closedby="any" aria-labelledby="apiModalTitle">
+    <div class="dialog-header">
+      <h1 class="dialog-title" id="apiModalTitle" data-i18n="modal_title">
+        Settings
+      </h1>
+      <button type="button" class="icon-circle-btn icon-circle-sm" id="closeApiModalBtn" aria-label="Close">
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+    <form method="dialog" id="apiConfigForm" class="dialog-body">
+      <div class="form-field">
+        <label for="apiUrlInput" class="field-label" data-i18n="modal_api_url">Prompt API URL</label>
+        <input type="text" class="field-input" id="apiUrlInput" placeholder="/prompt" autofocus />
+        <p class="field-hint" data-i18n="modal_api_hint">
+          Local Flask backend (e.g. /prompt) or direct Ollama endpoint (e.g.
+          http://localhost:11434/api/chat).
+        </p>
+      </div>
+      <div class="form-field">
+        <label for="modalModelSelect" class="field-label" data-i18n="modal_model_name">Active Ollama Model</label>
+        <select id="modalModelSelect" name="modalModel" class="gemini-select modal-model-select">
+          <button>
+            <selectedcontent></selectedcontent>
           </button>
-          <button type="submit" value="save" class="dialog-btn dialog-btn-primary" data-i18n="btn_save">
-            Save
-          </button>
-        </div>
-      </form>
-    </dialog>
-  </body>
+        </select>
+      </div>
+      <div class="dialog-footer">
+        <button type="submit" value="cancel" class="dialog-btn dialog-btn-secondary" data-i18n="btn_cancel">
+          Cancel
+        </button>
+        <button type="submit" value="save" class="dialog-btn dialog-btn-primary" data-i18n="btn_save">
+          Save
+        </button>
+      </div>
+    </form>
+  </dialog>
+</body>
+
 </html>

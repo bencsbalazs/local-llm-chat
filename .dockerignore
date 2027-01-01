@@ -8,8 +8,9 @@ __pycache__/
 dist/
 build/
 
-# ChromaDB data – persisted via Docker named volumes, not inside the image
+# ChromaDB & local music – mounted via volumes, not baked into the image
 chroma_memory/
+music/
 
 # Environment / secrets
 .env

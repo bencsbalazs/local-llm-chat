@@ -1,5 +1,6 @@
 chromadb
 ddgs
+edge-tts
 flask
 flask-cors
 gevent

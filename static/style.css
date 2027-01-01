@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Local Gemini — Design System & Color Tokens
+   Local LLM — Design System & Color Tokens
    Follows system color-scheme by default with <meta name="color-scheme"> override
    ========================================================================== */
 :root {
@@ -192,6 +192,7 @@
   :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle-btn .theme-option-dark {
     display: none;
   }
+
   :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle-btn .theme-option-light {
     display: inline-flex;
     align-items: center;
@@ -259,20 +260,24 @@ textarea {
 }
 
 @supports not (scrollbar-color: auto) {
+
   .chat-scroll-area,
   .sidebar-history {
     scrollbar-width: auto;
   }
+
   .chat-scroll-area::-webkit-scrollbar,
   .sidebar-history::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
+
   .chat-scroll-area::-webkit-scrollbar-thumb,
   .sidebar-history::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb);
     border-radius: 999px;
   }
+
   .chat-scroll-area::-webkit-scrollbar-track,
   .sidebar-history::-webkit-scrollbar-track {
     background: var(--scrollbar-track);
@@ -344,9 +349,13 @@ textarea {
 
 .sidebar-actions {
   margin: 8px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.new-chat-pill {
+.new-chat-pill,
+.radio-nav-pill {
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -360,17 +369,82 @@ textarea {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  width: fit-content;
   transition: background-color var(--transition-fast), color var(--transition-fast), width var(--transition-layout);
 }
 
-.new-chat-pill:hover {
+.radio-nav-pill {
+  background-color: transparent;
+}
+
+.new-chat-pill:hover,
+.radio-nav-pill:hover {
   background-color: var(--bg-active-pill);
   color: var(--text-active-pill);
 }
 
-.new-chat-pill i {
+.radio-nav-pill.active {
+  background-color: var(--bg-active-pill);
+  color: var(--text-active-pill);
+}
+
+.new-chat-pill i,
+.radio-nav-pill i {
   font-size: 1.15rem;
   flex-shrink: 0;
+}
+
+.radio-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gemini-sidebar.collapsed .radio-nav-pill {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+}
+
+.radio-topbar-btn {
+  position: relative;
+}
+
+.radio-topbar-btn.active {
+  background-color: var(--bg-active-pill);
+  color: var(--text-active-pill);
+}
+
+.radio-live-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px var(--bg-main);
+}
+
+.radio-live-dot.on-air {
+  background-color: #ef4444;
+  animation: pulseDot 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+
+  50% {
+    transform: scale(1.3);
+    opacity: 0.7;
+  }
 }
 
 .sidebar-history {
@@ -693,6 +767,7 @@ textarea {
 
 /* Modern Customizable Select (Chrome 135+, Edge 135+, Safari 27+) */
 @supports (appearance: base-select) {
+
   .gemini-select,
   .gemini-select::picker(select) {
     appearance: base-select;
@@ -705,7 +780,7 @@ textarea {
     gap: 8px;
   }
 
-  .gemini-select > button {
+  .gemini-select>button {
     all: unset;
     display: inline-flex;
     align-items: center;
@@ -937,6 +1012,7 @@ textarea {
     opacity: 0;
     transform: translateY(6px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -984,11 +1060,13 @@ textarea {
 }
 
 @keyframes sparklePulse {
+
   0%,
   100% {
     transform: scale(1) rotate(0deg);
     opacity: 1;
   }
+
   50% {
     transform: scale(1.12) rotate(90deg);
     opacity: 0.8;
@@ -1060,12 +1138,10 @@ textarea {
 .shimmer-bar {
   height: 12px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--bg-surface) 0%,
-    var(--accent-soft) 50%,
-    var(--bg-surface) 100%
-  );
+  background: linear-gradient(90deg,
+      var(--bg-surface) 0%,
+      var(--accent-soft) 50%,
+      var(--bg-surface) 100%);
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
 }
@@ -1084,6 +1160,7 @@ textarea {
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -1097,11 +1174,11 @@ textarea {
   overflow-wrap: break-word;
 }
 
-.assistant-prose > :first-child {
+.assistant-prose> :first-child {
   margin-top: 0;
 }
 
-.assistant-prose > :last-child {
+.assistant-prose> :last-child {
   margin-bottom: 0;
 }
 
@@ -1613,5 +1690,703 @@ dialog.gemini-dialog::backdrop {
 
   .user-avatar {
     display: none;
+  }
+}
+
+/* ==========================================================================
+   Radio & Music Player — Mini-Player Bar & Collapsible Right Panel
+   ========================================================================== */
+.radio-mini-bar {
+  flex-shrink: 0;
+  padding: 0 24px 6px;
+}
+
+.radio-mini-inner {
+  width: 100%;
+  max-width: var(--chat-max-width);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.radio-mini-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.radio-mini-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.radio-mini-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-mini-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.radio-mini-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.radio-mini-play {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.eq-bars span {
+  display: block;
+  width: 3px;
+  height: 5px;
+  border-radius: 2px;
+  background-color: var(--accent);
+}
+
+.eq-bars.playing span:nth-child(1) {
+  animation: eqBounce 0.8s ease-in-out infinite;
+}
+
+.eq-bars.playing span:nth-child(2) {
+  animation: eqBounce 0.65s ease-in-out infinite 0.15s;
+}
+
+.eq-bars.playing span:nth-child(3) {
+  animation: eqBounce 0.9s ease-in-out infinite 0.3s;
+}
+
+.eq-bars.on-air span {
+  background-color: #ef4444;
+}
+
+@keyframes eqBounce {
+
+  0%,
+  100% {
+    height: 4px;
+  }
+
+  50% {
+    height: 15px;
+  }
+}
+
+/* Collapsible Right Panel */
+.radio-panel {
+  width: 370px;
+  flex-shrink: 0;
+  background-color: var(--bg-sidebar);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  z-index: 38;
+}
+
+.radio-panel[hidden] {
+  display: none;
+}
+
+.radio-panel-header {
+  height: var(--topbar-height);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px 0 20px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.radio-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.radio-heading-icon {
+  font-size: 1.15rem;
+  color: var(--accent);
+}
+
+.radio-panel-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.radio-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.radio-card {
+  background-color: var(--bg-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.radio-card-title {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Now Playing */
+.now-playing-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.album-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--gemini-gradient);
+  color: #ffffff;
+  font-size: 1.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.album-badge.spinning i {
+  animation: spin 6s linear infinite;
+}
+
+.now-playing-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.now-playing-title {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now-playing-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.seek-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  min-width: 34px;
+  text-align: center;
+}
+
+.transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.play-main-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background-color: var(--accent);
+  color: light-dark(#ffffff, #041e49);
+  font-size: 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.play-main-btn:hover {
+  transform: scale(1.05);
+  background-color: var(--accent-hover);
+}
+
+.play-main-btn:focus-visible,
+.radio-action-btn:focus-visible,
+.pick-folder-btn:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#radioShuffleBtn[aria-pressed="true"] {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.volume-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  min-width: 92px;
+}
+
+/* Brand-Consistent Native Range Slider (Modern Web Guidance) */
+input[type="range"].gemini-slider {
+  --slider-track-size: 4px;
+  --slider-thumb-size: 14px;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: var(--border-strong);
+  --slider-fill-color: var(--accent);
+  --slider-thumb-color: var(--accent);
+  --slider-direction: to right;
+  --attr-min: attr(min type(<number>), 0);
+  --attr-max: attr(max type(<number>), 100);
+  --control-value: attr(value type(<number>), 0);
+  --slider-progress: calc(progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%);
+
+  appearance: none;
+  inline-size: 100%;
+  block-size: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].gemini-slider {
+    --slider-progress: calc((var(--control-value) - var(--attr-min)) / max(var(--attr-max) - var(--attr-min), 0.0001) * 100%);
+  }
+}
+
+input[type="range"].gemini-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(var(--slider-direction),
+      var(--slider-fill-color) var(--slider-progress),
+      var(--slider-track-color) var(--slider-progress));
+}
+
+input[type="range"].gemini-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 0;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+
+input[type="range"].gemini-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].gemini-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].gemini-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 0;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+
+input[type="range"].gemini-slider:focus-visible {
+  outline: 2px solid var(--slider-fill-color);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.volume-slider {
+  max-width: 72px;
+}
+
+/* News Schedule Card */
+.news-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.news-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+
+.news-status-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.news-status-pill.on-air {
+  background-color: light-dark(#fce8e6, rgba(239, 68, 68, 0.2));
+  color: light-dark(#b3261e, #fca5a5);
+}
+
+.news-status-pill.counting {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.switch-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+input[type="checkbox"].gemini-switch {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+
+input[type="checkbox"].gemini-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.news-config-grid {
+  display: flex;
+  gap: 8px;
+}
+
+.mini-field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mini-field-short {
+  flex: 0 0 92px;
+}
+
+.mini-label {
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.mini-input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  width: 100%;
+}
+
+.mini-input:focus {
+  outline: 2px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.news-action-row {
+  display: flex;
+  gap: 8px;
+}
+
+.radio-action-btn {
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: none;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.radio-action-primary {
+  background-color: var(--accent);
+  color: light-dark(#ffffff, #041e49);
+}
+
+.radio-action-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.radio-action-primary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.radio-action-secondary {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.radio-action-secondary:hover {
+  background-color: var(--bg-active-pill);
+  color: var(--text-active-pill);
+}
+
+.news-bulletin-box {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.news-bulletin-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.news-bulletin-script {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-line;
+}
+
+.news-sources-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.news-sources-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+
+.news-sources-list a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.news-sources-list a:hover {
+  text-decoration: underline;
+}
+
+/* Playlist Card */
+.playlist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.playlist-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.playlist-count-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.playlist-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pick-folder-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast);
+}
+
+.pick-folder-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.playlist-dir-path {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.playlist-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.83rem;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.playlist-item:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.playlist-item.active {
+  background-color: var(--bg-active-pill);
+  color: var(--text-active-pill);
+  font-weight: 600;
+}
+
+.playlist-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1120px) {
+  .radio-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(92vw, 380px);
+    box-shadow: var(--shadow-menu);
+  }
+}
+
+@media (max-width: 768px) {
+  .radio-mini-bar {
+    padding: 0 14px 6px;
   }
 }
